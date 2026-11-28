@@ -181,11 +181,11 @@ export const getSurgeTailscaleNodes = (
         return undefined
       }
 
-      assertSurgeTailscaleAuthKey(nodeConfig)
-
       const nodeConfigSection = [
         `[Tailscale ${nodeConfig.nodeName}]`,
-        `auth-key=${nodeConfig.authKey}`,
+        nodeConfig.authKey
+          ? `auth-key=${nodeConfig.authKey}`
+          : 'interactive-login=true',
         ...pickAndFormatStringList(
           nodeConfig,
           [
@@ -570,8 +570,6 @@ function nodeListMapper(
     }
 
     case NodeTypeEnum.Tailscale: {
-      assertSurgeTailscaleAuthKey(nodeConfig)
-
       const policyOptions = [
         `section-name=${nodeConfig.nodeName}`,
         ...pickAndFormatStringList(
@@ -767,16 +765,6 @@ function formatVlessXhttpTransport(nodeConfig: VlessNodeConfig): string[] {
   }
 
   return result
-}
-
-function assertSurgeTailscaleAuthKey(
-  nodeConfig: Extract<PossibleNodeConfigType, { type: NodeTypeEnum.Tailscale }>,
-): asserts nodeConfig is typeof nodeConfig & { authKey: string } {
-  if (!nodeConfig.authKey) {
-    throw new Error(
-      `无法为 Surge 生成 Tailscale 节点 ${nodeConfig.nodeName}：缺少必填字段 authKey`,
-    )
-  }
 }
 
 function appendCommonConfig(

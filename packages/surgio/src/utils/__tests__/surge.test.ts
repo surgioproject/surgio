@@ -831,21 +831,41 @@ test('getSurgeNodes and getSurgeTailscaleNodes generate Tailscale policy', () =>
   )
 })
 
-test('Surge Tailscale generation requires authKey', () => {
+test('Surge Tailscale uses interactive-login when authKey is omitted', () => {
   const nodeList: ReadonlyArray<PossibleNodeConfigType> = [
     {
       type: NodeTypeEnum.Tailscale,
       nodeName: 'interactive-tailnet',
+      hostname: 'surge-mac',
+      controlUrl: 'https://controlplane.tailscale.com',
+      underlyingProxy: 'upstream',
+    },
+    {
+      type: NodeTypeEnum.Tailscale,
+      nodeName: 'minimal-tailnet',
     },
   ]
 
-  for (const generate of [
-    () => surge.getSurgeNodes(nodeList),
-    () => surge.getSurgeTailscaleNodes(nodeList),
-  ]) {
-    expect(generate).toThrow('interactive-tailnet')
-    expect(generate).toThrow('authKey')
-  }
+  expect(surge.getSurgeNodes(nodeList)).toBe(
+    [
+      'interactive-tailnet = tailscale, section-name=interactive-tailnet, underlying-proxy=upstream',
+      'minimal-tailnet = tailscale, section-name=minimal-tailnet',
+    ].join('\n'),
+  )
+  expect(surge.getSurgeNodeNames(nodeList)).toBe(
+    'interactive-tailnet, minimal-tailnet',
+  )
+  expect(surge.getSurgeTailscaleNodes(nodeList)).toBe(
+    [
+      [
+        '[Tailscale interactive-tailnet]',
+        'interactive-login=true',
+        'control-url=https://controlplane.tailscale.com',
+        'hostname=surge-mac',
+      ].join('\n'),
+      ['[Tailscale minimal-tailnet]', 'interactive-login=true'].join('\n'),
+    ].join('\n\n'),
+  )
 })
 
 test('Surge omits Shadowsocksr nodes', () => {

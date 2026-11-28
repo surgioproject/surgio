@@ -536,7 +536,7 @@ Tailscale 节点支持输出为 Stash、Mihomo（`clashCore: 'clash.meta'`）、
 {
   type: 'tailscale',
   nodeName: 'Tailnet',
-  authKey: 'tskey-auth-example', // Surge 必填；Stash、Mihomo、sing-box 可选
+  authKey: 'tskey-auth-example', // 可选；Surge 省略时输出 interactive-login=true
   hostname: 'surgio-node',
   controlUrl: 'https://controlplane.tailscale.com',
   exitNode: '100.64.0.1',
@@ -566,7 +566,7 @@ Tailscale 节点支持输出为 Stash、Mihomo（`clashCore: 'clash.meta'`）、
 | Surgio 字段 | 说明 | Stash | Mihomo | Surge | sing-box |
 | --- | --- | :---: | :---: | :---: | :---: |
 | `nodeName` | 节点名称 | ✓ | ✓ | ✓ | ✓ |
-| `authKey` | Tailscale 鉴权密钥（Auth Key），用于自动登录并将设备加入 tailnet | ✓ | ✓ | ✓（必填） | ✓ |
+| `authKey` | Tailscale 鉴权密钥（Auth Key），用于自动登录并将设备加入 tailnet | ✓ | ✓ | ✓ | ✓ |
 | `hostname` | 节点在 tailnet 中显示的主机名，默认使用系统主机名 | ✓ | ✓ | ✓ | ✓ |
 | `controlUrl` | 自定义控制服务器地址，默认 `https://controlplane.tailscale.com`，可指向 Headscale 等自建服务 | ✓ | ✓ | ✓ | ✓ |
 | `exitNode` | 用作出口节点（exit node）的节点名称或 IP 地址 | ✓ | ✓ | ✓ | ✓ |
@@ -589,7 +589,7 @@ Tailscale 节点支持输出为 Stash、Mihomo（`clashCore: 'clash.meta'`）、
 | `ecn` | 是否启用 ECN，[公共属性](#nodeconfig-公共属性) | — | — | ✓ | — |
 | `noErrorAlert` | 是否在连接出错时不弹出提示 | — | — | ✓ | — |
 
-Stash 和 Mihomo 可以省略 `authKey`，然后使用客户端提供的交互认证流程；Surge 不支持交互认证，因此生成 Surge 配置时缺少 `authKey` 会直接报错。
+Stash 和 Mihomo 可以省略 `authKey`，然后使用客户端提供的交互认证流程；sing-box 也可以省略 `authKey`。生成 Surge 配置时，省略 `authKey` 会自动输出 `interactive-login=true`（需要 Surge iOS 5.21.0+ 或 Mac 6.8.0+）；用户需要在 Surge 的策略编辑器中完成网页登录，且登录态仅保存在当前设备本地，不会随配置复制到其它设备。
 
 Surgio 不会为 `exitNode` 注入统一默认值：Stash 省略时会尝试自动选择可用 exit node，Mihomo 省略时不会配置 exit node，Surge 省略时默认为 `none`。需要跨客户端一致行为时请显式设置该字段，并注意各客户端支持的特殊值不同。
 

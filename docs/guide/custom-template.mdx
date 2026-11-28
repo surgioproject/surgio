@@ -247,10 +247,10 @@ Proxy = select, {{ getSurgeNodeNames(nodeList, customFilters.tailnet) }}
 {{ getSurgeTailscaleNodes(nodeList, customFilters.tailnet) }}
 ```
 
-Tailscale 节点用于 Surge 时必须配置 `authKey`，否则模板生成会报错。
+Tailscale 节点用于 Surge 时 `authKey` 为可选字段：配置 `authKey` 时输出 `auth-key=...`，省略时自动输出 `interactive-login=true`（需要 Surge iOS 5.21.0+ 或 Mac 6.8.0+）。交互登录需要在 Surge 策略编辑器中完成网页授权，登录态仅保存在当前设备本地。
 
 :::tip[提示]
-[Surge - Tailscale 官方文档](https://manual.nssurge.com/policy/tailscale.html)
+[Surge - Tailscale 官方文档](https://manual.nssurge.com/policies/tailscale.html)
 :::
 
 ### getSurgeNodeNames
