@@ -110,6 +110,23 @@ const linkOptionsFor = (context: Context, publicUrl: string) => {
   }
 }
 
+const resolveValidateAccessToken = (
+  user: GatewayUser,
+  config: GatewayConfig
+): string | undefined => {
+  if (config.authProvider) {
+    // A static viewer must not learn the admin token.
+    return (
+      user.linkToken ??
+      (user.roles.includes('admin') ? config.accessToken : config.viewerToken)
+    )
+  }
+  if (!config.viewerToken && user.roles.includes('admin')) {
+    return config.accessToken
+  }
+  return undefined
+}
+
 /** 与 surgio 的 PASS_GATEWAY_REQUEST_HEADERS_WHITELIST 保持一致。 */
 const alwaysPassedRequestHeaders = ['x-surge-unlocked-features']
 
@@ -460,12 +477,11 @@ export const createGatewayApp = <Bindings extends object = object>(
     ).getGatewayConfig() as GatewayConfig
     const user = await authenticate(context, config)
     if (!user) return errorJson(context, 401, 'Unauthorized')
-    // A static viewer must not learn the admin token.
-    const linkTokenFor = (current: GatewayUser): string | undefined =>
-      current.linkToken ??
-      (current.roles.includes('admin')
-        ? config.accessToken
-        : config.viewerToken)
+    // Auth is disabled, so anonymous requests must not read configured tokens.
+    if (!config.auth) {
+      return context.json({ status: 'ok', data: { roles: user.roles } })
+    }
+    const accessToken = resolveValidateAccessToken(user, config)
     return context.json({
       status: 'ok',
       data: {
@@ -473,9 +489,7 @@ export const createGatewayApp = <Bindings extends object = object>(
         ...(config.viewerToken
           ? { viewerToken: config.viewerToken }
           : undefined),
-        ...(config.authProvider
-          ? { accessToken: linkTokenFor(user) }
-          : undefined),
+        ...(accessToken ? { accessToken } : undefined),
       },
     })
   }

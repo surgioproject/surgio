@@ -474,7 +474,7 @@ describe('without authProvider', () => {
     ).toBe(false)
   })
 
-  test('未配置 authProvider 时 validate 响应不含 accessToken', async () => {
+  test('配置 viewerToken 且未配置 authProvider 时 validate 响应不含 accessToken', async () => {
     const { app } = createFixture()
 
     const response = await app.request('/api/auth/validate-token', {
@@ -487,6 +487,101 @@ describe('without authProvider', () => {
       data: { roles: ['admin', 'viewer'], viewerToken: 'viewer-token' },
     })
   })
+
+  test.each([
+    {
+      name: 'validate-cookie',
+      path: '/api/auth/validate-cookie',
+      requestHeaders: async (app: ReturnType<typeof createFixture>['app']) => {
+        const login = await app.request('/api/auth', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ accessToken: 'admin-token' }),
+        })
+        expect(login.status).toBe(200)
+        const cookie = (login.headers.get('set-cookie') as string).split(';')[0]
+        expect(cookie).toMatch(/^_t=/)
+        return { cookie }
+      },
+    },
+    {
+      name: 'validate-token',
+      path: '/api/auth/validate-token',
+      requestHeaders: async () => auth,
+    },
+  ])(
+    '仅配置 accessToken 时 $name 返回 accessToken，生成的链接可无 cookie 访问',
+    async ({ path, requestHeaders }) => {
+      const { app } = createFixture({ viewerToken: undefined })
+      const headers = await requestHeaders(app)
+
+      const response = await app.request(path, {
+        method: 'POST',
+        headers,
+      })
+
+      expect(response.status).toBe(200)
+      const body = (await response.json()) as {
+        status: string
+        data: { roles: string[]; accessToken?: string; viewerToken?: string }
+      }
+      expect(body).toEqual({
+        status: 'ok',
+        data: { roles: ['admin', 'viewer'], accessToken: 'admin-token' },
+      })
+
+      const artifact = await app.request(
+        `/get-artifact/demo.conf?access_token=${encodeURIComponent(body.data.accessToken!)}`
+      )
+      expect(artifact.status).toBe(200)
+    }
+  )
+
+  test.each(['/api/auth/validate-cookie', '/api/auth/validate-token'])(
+    '仅配置 accessToken 时未鉴权请求 %s 被拒绝且不泄露 token',
+    async (path) => {
+      const { app } = createFixture({ viewerToken: undefined })
+
+      const response = await app.request(path, { method: 'POST' })
+      expect(response.status).toBe(401)
+      expect(await response.text()).not.toContain('admin-token')
+    }
+  )
+
+  test.each([
+    {
+      label: '含 viewerToken',
+      overrides: { auth: false },
+      path: '/api/auth/validate-cookie',
+    },
+    {
+      label: '含 viewerToken',
+      overrides: { auth: false },
+      path: '/api/auth/validate-token',
+    },
+    {
+      label: '仅含 accessToken',
+      overrides: { auth: false, viewerToken: undefined },
+      path: '/api/auth/validate-cookie',
+    },
+    {
+      label: '仅含 accessToken',
+      overrides: { auth: false, viewerToken: undefined },
+      path: '/api/auth/validate-token',
+    },
+  ])(
+    '关闭鉴权时 ($label) $path 不返回配置中的 token',
+    async ({ overrides, path }) => {
+      const { app } = createFixture(overrides)
+
+      const response = await app.request(path, { method: 'POST' })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({
+        status: 'ok',
+        data: { roles: ['admin', 'viewer'] },
+      })
+    }
+  )
 })
 
 describe('authProvider', () => {
