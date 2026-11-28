@@ -12,16 +12,22 @@
 
 ### 打开鉴权
 
-在 `surgio.conf.js` 中增加如下字段：
+在 `surgio.project.ts` 默认导出的 `defineSurgioProject(...)` 中加入 `gateway` 字段（保留已有的 `artifacts` 和 `providers` 配置）：
 
-```js
-module.exports = {
+```ts
+// surgio.project.ts
+import { defineSurgioProject } from 'surgio/project'
+
+export default defineSurgioProject({
+  // 保留已有的 artifacts、providers 等配置
+  artifacts: [],
+  providers: {},
   gateway: {
     auth: true,
     accessToken: 'YOUR_PASSWORD',
     viewerToken: 'ANOTHER_PASSWORD', // 可选
   },
-}
+})
 ```
 
 :::tip[提示]
@@ -60,30 +66,36 @@ Artifact 配置新增分类，方便在面板中找到想要的 Artifact。Surgi
 
 `categories` 接受一个数组，数组内容可以自定也可以使用内置字段。
 
-```js
-const { categories } = require('surgio');
+```ts
+// surgio.project.ts
+import {
+  categories,
+  defineClashProvider,
+  defineSurgioProject,
+} from 'surgio/project'
 
-module.exports = {
+export default defineSurgioProject({
+  providers: {
+    // Artifact 中引用的 demo 必须先在此注册
+    demo: defineClashProvider({
+      url: 'https://example.com/clash.yaml',
+    }),
+  },
   artifacts: [
     {
       name: 'SurgeV3.conf',
       template: 'surge_v3',
       provider: 'demo',
-      categories: [
-        'Maying',
-        categories.SURGE,
-      ],
+      categories: ['Maying', categories.SURGE],
     },
     {
       name: 'Surge.conf',
       template: 'surge',
       provider: 'demo',
-      categories: [
-        categories.SURGE,
-      ],
-    }
+      categories: [categories.SURGE],
+    },
   ],
-};
+})
 ```
 
 以下是所有的内置分类字段：

@@ -222,7 +222,7 @@ export default defineSurgioProject({
 
 Provider factory 获得的 cache、HTTP 和 logger 会分别由 Node 或 Worker runtime 提供；不要访问 Node 全局缓存或自行创建另一套客户端。若读取外部 JSON，应为响应定义最小 interface 并校验未知数据，不要用 `any` 或双重断言绕过类型检查。
 
-确认新 Project 能正常加载后，再删除 `surgio.conf.js` 和旧 Provider 扫描所需的文件。新旧入口同时存在时 Surgio 会明确报错。
+新旧入口同时存在时 Surgio 会明确报错。验证前请先移走 `surgio.conf.js`，确认新 Project 能正常加载和生成后，再删除旧的 `surgio.conf.js` 以及不再被引用的旧 `provider/` 文件（仍被 `surgio.project.ts` 显式导入的 Provider 模块应保留）。
 
 ### 4. 配置严格 TypeScript
 
