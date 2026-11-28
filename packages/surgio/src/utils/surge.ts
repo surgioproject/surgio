@@ -607,7 +607,7 @@ function nodeListMapper(
 
 /**
  * Surgio 默认所有 VLESS 节点都使用 TLS，配置 Reality 时由 Reality 代替 TLS。
- * VLESS Encryption 和 XHTTP 目前只有 Surge beta 支持，所以 VLESS 输出需要通过 surgeConfig.enableVless 开启。
+ * 默认输出 VLESS 节点，可通过 surgeConfig.enableVless: false 关闭。
  *
  * @see https://manual.nssurge.com/policies/vless.html
  */
@@ -615,7 +615,7 @@ function formatVlessPolicy(
   nodeConfig: VlessNodeConfig,
   logger: Logger,
 ): string | undefined {
-  if (!nodeConfig.surgeConfig?.enableVless) {
+  if (nodeConfig.surgeConfig?.enableVless === false) {
     logger.warn(
       `未开启 surgeConfig.enableVless，节点 ${nodeConfig.nodeName} 不会输出到 Surge`,
     )

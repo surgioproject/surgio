@@ -327,11 +327,11 @@ export default defineSurgioProject({
 ### surgeConfig.enableVless
 
 - 类型：`boolean`
-- 默认值：`false`
+- 默认值：`true`
 
-开启后为 Surge 输出 Vless 节点，关闭时 Vless 节点会输出警告并被省略。VLESS Encryption 和 XHTTP 传输目前只有 Surge beta 版支持，请确认客户端版本后再开启。支持的参数组合见 [Vless 节点](/guide/custom-provider#vless)。
+默认开启并为 Surge 输出 Vless 节点，关闭时 Vless 节点会输出警告并被省略。如果客户端版本不支持 Vless（其中 VLESS Encryption 和 XHTTP 传输需要 Surge beta 版），可以将其设为 `false`。支持的参数组合见 [Vless 节点](/guide/custom-provider#vless)。
 
-也可以在单个节点上设置 `surgeConfig: { enableVless: true }`，只为该节点开启。
+也可以在单个节点上设置 `surgeConfig: { enableVless: false }` 或 `surgeConfig: { enableVless: true }`，覆盖全局配置。
 
 ## quantumultXConfig
 

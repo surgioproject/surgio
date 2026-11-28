@@ -1031,7 +1031,7 @@ test('getSurgeNodes omits unknown ipVersion values', () => {
   )
 })
 
-test('getSurgeNodes omits VLESS nodes unless enableVless is set', () => {
+test('getSurgeNodes outputs VLESS nodes by default and omits when enableVless is false', () => {
   const warn = vi.fn()
   const logger = { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() }
   const node = {
@@ -1043,8 +1043,14 @@ test('getSurgeNodes omits VLESS nodes unless enableVless is set', () => {
     uuid: '1386f85e-657b-4d6e-9d56-78badb75e1fd',
     network: 'tcp',
   } as const
+  const expected =
+    'vless tcp = vless, example.com, 443, username=1386f85e-657b-4d6e-9d56-78badb75e1fd, tls=true'
 
-  expect(surge.getSurgeNodes([node], undefined, { logger })).toBe('')
+  expect(surge.getSurgeNodes([node], undefined, { logger })).toBe(expected)
+  expect(
+    surge.getSurgeNodes([{ ...node, surgeConfig: {} }], undefined, { logger }),
+  ).toBe(expected)
+  expect(warn).not.toHaveBeenCalled()
   expect(
     surge.getSurgeNodes(
       [{ ...node, surgeConfig: { enableVless: false } }],
@@ -1064,7 +1070,6 @@ test('getSurgeNodes - VLESS', () => {
     port: 443,
     method: 'none',
     uuid: '1386f85e-657b-4d6e-9d56-78badb75e1fd',
-    surgeConfig: { enableVless: true },
   } as const
 
   expect(
@@ -1124,7 +1129,6 @@ test('getSurgeNodes - VLESS Encryption and XHTTP', () => {
     port: 443,
     method: 'none',
     uuid: '1386f85e-657b-4d6e-9d56-78badb75e1fd',
-    surgeConfig: { enableVless: true },
   } as const
 
   expect(
@@ -1197,7 +1201,6 @@ test('getSurgeNodes omits VLESS combinations Surge does not support', () => {
     port: 443,
     method: 'none',
     uuid: '1386f85e-657b-4d6e-9d56-78badb75e1fd',
-    surgeConfig: { enableVless: true },
   } as const
   const nodeList: PossibleNodeConfigType[] = [
     { ...base, nodeName: 'h2 transport', network: 'h2' },
