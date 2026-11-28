@@ -195,6 +195,8 @@ export const getSurgeTailscaleNodes = (
             'exitNode',
             'idleKeepalive',
             'preferIpv6',
+            'allowPeerAccess',
+            'advertiseExitNode',
           ],
           { keyFormat: 'kebabCase' },
         ),
@@ -205,6 +207,11 @@ export const getSurgeTailscaleNodes = (
       }
       if (nodeConfig.mtu !== undefined) {
         nodeConfigSection.push(`mtu=${nodeConfig.mtu}`)
+      }
+      if (nodeConfig.advertiseRoutes) {
+        nodeConfigSection.push(
+          `advertise-routes=${nodeConfig.advertiseRoutes.join(', ')}`,
+        )
       }
 
       return nodeConfigSection.join('\n')

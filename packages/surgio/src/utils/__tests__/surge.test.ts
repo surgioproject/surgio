@@ -868,6 +868,43 @@ test('Surge Tailscale uses interactive-login when authKey is omitted', () => {
   )
 })
 
+test('getSurgeTailscaleNodes formats incoming access and advertised routes', () => {
+  const nodeList: ReadonlyArray<PossibleNodeConfigType> = [
+    {
+      type: NodeTypeEnum.Tailscale,
+      nodeName: 'home-router',
+      authKey: 'tskey-auth-example',
+      allowPeerAccess: true,
+      advertiseExitNode: true,
+      advertiseRoutes: ['192.168.1.0/24', 'fd00:1::/64'],
+    },
+    {
+      type: NodeTypeEnum.Tailscale,
+      nodeName: 'explicit-false',
+      allowPeerAccess: false,
+      advertiseExitNode: false,
+    },
+  ]
+
+  expect(surge.getSurgeTailscaleNodes(nodeList)).toBe(
+    [
+      [
+        '[Tailscale home-router]',
+        'auth-key=tskey-auth-example',
+        'allow-peer-access=true',
+        'advertise-exit-node=true',
+        'advertise-routes=192.168.1.0/24, fd00:1::/64',
+      ].join('\n'),
+      [
+        '[Tailscale explicit-false]',
+        'interactive-login=true',
+        'allow-peer-access=false',
+        'advertise-exit-node=false',
+      ].join('\n'),
+    ].join('\n\n'),
+  )
+})
+
 test('Surge omits Shadowsocksr nodes', () => {
   const warn = vi.fn()
   const logger = { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() }

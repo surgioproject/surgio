@@ -23,6 +23,9 @@ test('TailscaleNodeConfigValidator accepts the documented field union', () => {
     preferIpv6: false,
     dnsServers: ['100.100.100.100', '[fd7a:115c:a1e0::53]:53'],
     mtu: 1280,
+    allowPeerAccess: true,
+    advertiseExitNode: true,
+    advertiseRoutes: ['192.168.1.0/24', 'fd00:1::/64'],
     noErrorAlert: false,
     underlyingProxy: 'DIRECT',
     interfaceName: 'WLAN',
@@ -36,6 +39,9 @@ test('TailscaleNodeConfigValidator accepts the documented field union', () => {
   expect(result.ephemeral!).toBe(false)
   expect(result.routingMark).toBe(0)
   expect(result.idleKeepalive).toBe(-1)
+  expect(result.allowPeerAccess).toBe(true)
+  expect(result.advertiseExitNode).toBe(true)
+  expect(result.advertiseRoutes).toEqual(['192.168.1.0/24', 'fd00:1::/64'])
 })
 
 test('TailscaleNodeConfigValidator keeps authKey optional', () => {
@@ -74,6 +80,30 @@ test('TailscaleNodeConfigValidator accepts numeric boundaries', () => {
   }
 })
 
+test('TailscaleNodeConfigValidator accepts valid advertiseRoutes prefixes and false flags', () => {
+  const result = TailscaleNodeConfigValidator.parse({
+    type: NodeTypeEnum.Tailscale,
+    nodeName: 'tailnet',
+    allowPeerAccess: false,
+    advertiseExitNode: false,
+    advertiseRoutes: [
+      '10.0.0.0/8',
+      '192.168.1.5/32',
+      'fd00:1::1/128',
+      '::ffff:192.168.1.0/120',
+    ],
+  })
+
+  expect(result.allowPeerAccess).toBe(false)
+  expect(result.advertiseExitNode).toBe(false)
+  expect(result.advertiseRoutes).toEqual([
+    '10.0.0.0/8',
+    '192.168.1.5/32',
+    'fd00:1::1/128',
+    '::ffff:192.168.1.0/120',
+  ])
+})
+
 test('TailscaleNodeConfigValidator rejects invalid constrained fields', () => {
   const base = {
     type: NodeTypeEnum.Tailscale,
@@ -88,6 +118,14 @@ test('TailscaleNodeConfigValidator rejects invalid constrained fields', () => {
     { routingMark: -1 },
     { routingMark: 0x1_0000_0000 },
     { dnsServers: [] },
+    { advertiseRoutes: [] },
+    { advertiseRoutes: ['not-a-cidr'] },
+    { advertiseRoutes: ['192.168.1.0'] },
+    { advertiseRoutes: ['192.168.1.1/24'] },
+    { advertiseRoutes: ['fd00:1::1/64'] },
+    { advertiseRoutes: ['::ffff:192.168.1.1/120'] },
+    { advertiseRoutes: ['0.0.0.0/0'] },
+    { advertiseRoutes: ['::/0'] },
     { hostname: '' },
     { authKey: '' },
     { exitNode: '' },

@@ -109,7 +109,7 @@ export const formatProviderNodes = (
       return JSON.stringify(
         {
           outbounds: callFormatter(getSingboxNodes, options),
-          endpoints: callFormatter(getSingboxEndpoints),
+          endpoints: callFormatter(getSingboxEndpoints, options),
         },
         null,
         2,

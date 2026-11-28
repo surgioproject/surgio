@@ -1448,3 +1448,68 @@ test('Tailscale is emitted as an endpoint, not an outbound', async () => {
   // 但其 tag 应出现在节点名列表中，方便被 selector/urltest 引用
   expect(singbox.getSingboxNodeNames(tailscaleNodeList)).toEqual(['ss', 'ts'])
 })
+
+test('getSingboxEndpoints formats Tailscale advertise options and omits allowPeerAccess', () => {
+  expect(
+    singbox.getSingboxEndpoints([
+      {
+        type: NodeTypeEnum.Tailscale,
+        nodeName: 'router',
+        allowPeerAccess: true,
+        advertiseExitNode: true,
+        advertiseRoutes: ['192.168.1.0/24', 'fd00:1::/64'],
+      },
+      {
+        type: NodeTypeEnum.Tailscale,
+        nodeName: 'no-exit',
+        advertiseExitNode: false,
+      },
+    ]),
+  ).toEqual([
+    {
+      type: 'tailscale',
+      tag: 'router',
+      advertise_exit_node: true,
+      advertise_routes: ['192.168.1.0/24', 'fd00:1::/64'],
+    },
+    {
+      type: 'tailscale',
+      tag: 'no-exit',
+      advertise_exit_node: false,
+    },
+  ])
+})
+
+test('getSingboxEndpoints omits Tailscale node when advertiseExitNode and exitNode are both set', () => {
+  const warn = vi.fn()
+  const logger = { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() }
+  const nodes: ReadonlyArray<PossibleNodeConfigType> = [
+    {
+      type: NodeTypeEnum.Tailscale,
+      nodeName: 'conflict-ts',
+      exitNode: '100.64.0.1',
+      advertiseExitNode: true,
+    },
+    {
+      type: NodeTypeEnum.Tailscale,
+      nodeName: 'allowed-ts',
+      exitNode: '100.64.0.1',
+      advertiseExitNode: false,
+    },
+  ]
+
+  expect(singbox.getSingboxEndpoints(nodes, undefined, { logger })).toEqual([
+    {
+      type: 'tailscale',
+      tag: 'allowed-ts',
+      exit_node: '100.64.0.1',
+      advertise_exit_node: false,
+    },
+  ])
+  expect(singbox.getSingboxNodeNames(nodes, undefined, { logger })).toEqual([
+    'allowed-ts',
+  ])
+  expect(warn).toHaveBeenCalledWith(
+    'sing-box 的 Tailscale 节点不能同时配置 advertiseExitNode 和 exitNode，节点 conflict-ts 会被省略',
+  )
+})

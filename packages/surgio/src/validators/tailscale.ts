@@ -7,6 +7,70 @@ import { SimpleNodeConfigValidator } from './common.js'
 
 const NonEmptyStringValidator = z.string().min(1)
 
+function parseIpv4ToBigInt(addr: string): bigint {
+  return addr
+    .split('.')
+    .reduce((acc, octet) => (acc << 8n) | BigInt(Number(octet)), 0n)
+}
+
+function parseIpv6ToBigInt(addr: string): bigint {
+  const normalized = addr.replace(
+    /(\d+)\.(\d+)\.(\d+)\.(\d+)$/,
+    (_, a, b, c, d) =>
+      `${((Number(a) << 8) | Number(b)).toString(16)}:${((Number(c) << 8) | Number(d)).toString(16)}`,
+  )
+  const [head, tail] = normalized.split('::')
+  const headParts = head ? head.split(':') : []
+  const tailParts = tail ? tail.split(':') : []
+  const missing =
+    tail === undefined ? 0 : 8 - headParts.length - tailParts.length
+  const groups = [
+    ...headParts,
+    ...Array<string>(missing).fill('0'),
+    ...tailParts,
+  ]
+
+  return groups.reduce(
+    (acc, part) => (acc << 16n) | BigInt(parseInt(part, 16)),
+    0n,
+  )
+}
+
+function hasZeroHostBits(addr: string, bits: number): boolean {
+  const isIpv6 = addr.includes(':')
+  const totalBits = isIpv6 ? 128 : 32
+  const value = isIpv6 ? parseIpv6ToBigInt(addr) : parseIpv4ToBigInt(addr)
+  const hostMask = (1n << BigInt(totalBits - bits)) - 1n
+
+  return (value & hostMask) === 0n
+}
+
+const AdvertiseRouteValidator = z
+  .string()
+  .cidr()
+  .pipe(
+    z.string().superRefine((cidr, ctx) => {
+      const [addr, prefixLength] = cidr.split('/')
+      const bits = Number(prefixLength)
+
+      if (bits === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'advertiseRoutes 不能包含默认路由（0.0.0.0/0 或 ::/0），请使用 advertiseExitNode',
+        })
+        return
+      }
+
+      if (!hasZeroHostBits(addr, bits)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'advertiseRoutes 中的 CIDR 前缀不能包含主机位',
+        })
+      }
+    }),
+  )
+
 export const TailscaleNodeConfigValidator = SimpleNodeConfigValidator.extend({
   type: z
     .literal(NodeTypeEnum.Tailscale)
@@ -74,6 +138,19 @@ export const TailscaleNodeConfigValidator = SimpleNodeConfigValidator.extend({
     .max(1420)
     .optional()
     .describe('网络接口的 MTU（最大传输单元），取值范围 576-1420'),
+  allowPeerAccess: z
+    .boolean()
+    .optional()
+    .describe('是否接受其它 tailnet 节点主动发起的入站连接（Surge 专用）'),
+  advertiseExitNode: z
+    .boolean()
+    .optional()
+    .describe('是否将本设备通告为出口节点（exit node）'),
+  advertiseRoutes: z
+    .array(AdvertiseRouteValidator)
+    .nonempty()
+    .optional()
+    .describe('向 tailnet 通告的子网路由 CIDR 前缀列表'),
   noErrorAlert: z
     .boolean()
     .optional()
