@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [4.2.0](https://github.com/surgioproject/surgio/compare/surgio%404.1.0...surgio%404.2.0) (2026-11-28)
+
+### Features
+
+* **provider:** support subscription info for custom providers ([70c235e](https://github.com/surgioproject/surgio/commit/70c235e3e90e7a610072f43c10c8d7799b7d2fec))
+
+
 # [4.1.0](https://github.com/surgioproject/surgio/compare/surgio%404.0.1...surgio%404.1.0) (2026-11-14)
 
 ### Features
