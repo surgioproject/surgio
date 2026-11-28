@@ -5,6 +5,10 @@ packages:
 autoInstallPeers: false
 enableGlobalVirtualStore: false
 
+overrides:
+  shell-quote: '>=1.11.0'
+  tinypool: '>=2.1.2'
+
 allowBuilds:
   '@swc/core': true
   core-js: false
