@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.6.5](https://github.com/surgioproject/surgio/compare/%40surgio%2Fgateway-frontend%402.6.4...%40surgio%2Fgateway-frontend%402.6.5) (2026-11-29)
+
+### Bug Fixes
+
+* **gateway-frontend:** clear tokens on logout ([cc287cd](https://github.com/surgioproject/surgio/commit/cc287cd26f9719dfe13f3cbcad860a5e885651bb))
+
+
 ## [2.6.4](https://github.com/surgioproject/surgio/compare/%40surgio%2Fgateway-frontend%402.6.3...%40surgio%2Fgateway-frontend%402.6.4) (2026-11-28)
 
 **Note:** Version bump only for package @surgio/gateway-frontend

@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.0.4](https://github.com/surgioproject/surgio/compare/%40surgio%2Fgateway%403.0.3...%40surgio%2Fgateway%403.0.4) (2026-11-29)
+
+### Bug Fixes
+
+* **gateway:** return access token on validate ([4aa478d](https://github.com/surgioproject/surgio/commit/4aa478dac42e0f4557ad5723900ec7dd2d584b85))
+
+
 ## [3.0.3](https://github.com/surgioproject/surgio/compare/%40surgio%2Fgateway%403.0.2...%40surgio%2Fgateway%403.0.3) (2026-11-28)
 
 **Note:** Version bump only for package @surgio/gateway

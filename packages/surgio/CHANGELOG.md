@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [4.3.0](https://github.com/surgioproject/surgio/compare/surgio%404.2.0...surgio%404.3.0) (2026-11-29)
+
+### Features
+
+* **surge:** enable vless output by default ([a9d5a35](https://github.com/surgioproject/surgio/commit/a9d5a35e0029fcd6aa5374059ec6d1a6ca5a7e0a))
+* **surge:** support tailscale interactive login ([a44fbbd](https://github.com/surgioproject/surgio/commit/a44fbbd71e3e914188225841c3136f1363d2baee))
+* **tailscale:** add peer access and route flags ([8b4e119](https://github.com/surgioproject/surgio/commit/8b4e11983773d5da3e8853287304b05f0d1fb48e))
+
+
 # [4.2.0](https://github.com/surgioproject/surgio/compare/surgio%404.1.0...surgio%404.2.0) (2026-11-28)
 
 ### Features
