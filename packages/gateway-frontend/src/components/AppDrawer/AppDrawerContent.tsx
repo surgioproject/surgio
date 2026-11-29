@@ -94,6 +94,7 @@ const errorMessage = (err: unknown) =>
 const Actions = () => {
   const { enqueueSnackbar } = useSnackbar()
   const navigate = useNavigate()
+  const stores = useStores()
   const [pendingAction, setPendingAction] = useState<string>()
 
   const run = (name: string, action: () => Promise<void>) => {
@@ -114,6 +115,11 @@ const Actions = () => {
 
   const logout = async () => {
     await client.post('/api/auth/logout')
+    stores.config.updateConfig({
+      accessToken: null,
+      viewerToken: null,
+      urlAccessToken: null,
+    })
     navigate('/auth', { replace: true })
   }
 
