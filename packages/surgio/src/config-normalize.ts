@@ -26,6 +26,7 @@ export const normalizeCommonConfig = (
     publicUrl: /^https?:/i.test(urlBase) ? new URL(urlBase).origin + '/' : '/',
     surgeConfig: {
       vmessAEAD: true,
+      enableVless: true,
       ...input.surgeConfig,
     },
     clashConfig: {

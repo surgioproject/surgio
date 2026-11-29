@@ -181,11 +181,11 @@ export const getSurgeTailscaleNodes = (
         return undefined
       }
 
-      assertSurgeTailscaleAuthKey(nodeConfig)
-
       const nodeConfigSection = [
         `[Tailscale ${nodeConfig.nodeName}]`,
-        `auth-key=${nodeConfig.authKey}`,
+        nodeConfig.authKey
+          ? `auth-key=${nodeConfig.authKey}`
+          : 'interactive-login=true',
         ...pickAndFormatStringList(
           nodeConfig,
           [
@@ -195,6 +195,8 @@ export const getSurgeTailscaleNodes = (
             'exitNode',
             'idleKeepalive',
             'preferIpv6',
+            'allowPeerAccess',
+            'advertiseExitNode',
           ],
           { keyFormat: 'kebabCase' },
         ),
@@ -205,6 +207,11 @@ export const getSurgeTailscaleNodes = (
       }
       if (nodeConfig.mtu !== undefined) {
         nodeConfigSection.push(`mtu=${nodeConfig.mtu}`)
+      }
+      if (nodeConfig.advertiseRoutes) {
+        nodeConfigSection.push(
+          `advertise-routes=${nodeConfig.advertiseRoutes.join(', ')}`,
+        )
       }
 
       return nodeConfigSection.join('\n')
@@ -570,8 +577,6 @@ function nodeListMapper(
     }
 
     case NodeTypeEnum.Tailscale: {
-      assertSurgeTailscaleAuthKey(nodeConfig)
-
       const policyOptions = [
         `section-name=${nodeConfig.nodeName}`,
         ...pickAndFormatStringList(
@@ -609,7 +614,7 @@ function nodeListMapper(
 
 /**
  * Surgio 默认所有 VLESS 节点都使用 TLS，配置 Reality 时由 Reality 代替 TLS。
- * VLESS Encryption 和 XHTTP 目前只有 Surge beta 支持，所以 VLESS 输出需要通过 surgeConfig.enableVless 开启。
+ * 默认输出 VLESS 节点，可通过 surgeConfig.enableVless: false 关闭。
  *
  * @see https://manual.nssurge.com/policies/vless.html
  */
@@ -617,7 +622,7 @@ function formatVlessPolicy(
   nodeConfig: VlessNodeConfig,
   logger: Logger,
 ): string | undefined {
-  if (!nodeConfig.surgeConfig?.enableVless) {
+  if (nodeConfig.surgeConfig?.enableVless === false) {
     logger.warn(
       `未开启 surgeConfig.enableVless，节点 ${nodeConfig.nodeName} 不会输出到 Surge`,
     )
@@ -767,16 +772,6 @@ function formatVlessXhttpTransport(nodeConfig: VlessNodeConfig): string[] {
   }
 
   return result
-}
-
-function assertSurgeTailscaleAuthKey(
-  nodeConfig: Extract<PossibleNodeConfigType, { type: NodeTypeEnum.Tailscale }>,
-): asserts nodeConfig is typeof nodeConfig & { authKey: string } {
-  if (!nodeConfig.authKey) {
-    throw new Error(
-      `无法为 Surge 生成 Tailscale 节点 ${nodeConfig.nodeName}：缺少必填字段 authKey`,
-    )
-  }
 }
 
 function appendCommonConfig(

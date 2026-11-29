@@ -388,7 +388,7 @@ Vless 节点遵循和 Vmess 类似的配置规则，除了以下几个差异：
 
 | 客户端 | 传输层（`network`） | Reality | `flow` | 备注 |
 | --- | --- | --- | --- | --- |
-| Surge | `tcp`、`ws`、`grpc`、`xhttp` | 仅 `tcp`、`grpc`、`xhttp` | 仅 `xtls-rprx-vision`、`xtls-rprx-vision-udp443`；`grpc` 不支持；`ws` 和 `xhttp` 需要同时设置 `encryption` | 需要开启 [`surgeConfig.enableVless`](/guide/custom-config#surgeconfigenablevless)；`encryption` 和 `xhttp` 需要 Surge beta 版；`xhttp` 只输出 `xhttpOpts` 中的 `path`、`host`、`mode`、`headers`，并用 `alpn` 选择 HTTP 版本 |
+| Surge | `tcp`、`ws`、`grpc`、`xhttp` | 仅 `tcp`、`grpc`、`xhttp` | 仅 `xtls-rprx-vision`、`xtls-rprx-vision-udp443`；`grpc` 不支持；`ws` 和 `xhttp` 需要同时设置 `encryption` | 默认开启，可通过 [`surgeConfig.enableVless`](/guide/custom-config#surgeconfigenablevless) 关闭；`encryption` 和 `xhttp` 需要 Surge beta 版；`xhttp` 只输出 `xhttpOpts` 中的 `path`、`host`、`mode`、`headers`，并用 `alpn` 选择 HTTP 版本 |
 | Clash（Mihomo、Stash） | `tcp`、`ws`、`h2`、`http`、`grpc`、`xhttp` | 支持，可设置 `spiderX` | 支持 | 原版 Clash（`clashCore: 'clash'`）不输出 Vless 节点；会输出 `encryption`、`packetEncoding`、`clientFingerprint` 和 `echOpts` |
 | sing-box | `tcp`、`ws`、`http`、`grpc`、`quic`、`httpupgrade` | 支持 | 支持 | 不输出 `encryption` |
 | Loon | `tcp`、`ws`、`http` | 支持 | 支持 | |
@@ -536,7 +536,7 @@ Tailscale 节点支持输出为 Stash、Mihomo（`clashCore: 'clash.meta'`）、
 {
   type: 'tailscale',
   nodeName: 'Tailnet',
-  authKey: 'tskey-auth-example', // Surge 必填；Stash、Mihomo、sing-box 可选
+  authKey: 'tskey-auth-example', // 可选；Surge 省略时输出 interactive-login=true
   hostname: 'surgio-node',
   controlUrl: 'https://controlplane.tailscale.com',
   exitNode: '100.64.0.1',
@@ -553,6 +553,9 @@ Tailscale 节点支持输出为 Stash、Mihomo（`clashCore: 'clash.meta'`）、
   preferIpv6: false, // Surge
   dnsServers: ['100.100.100.100'], // Surge
   mtu: 1280, // Surge，范围 576～1420
+  allowPeerAccess: true, // Surge
+  advertiseExitNode: false, // Surge、sing-box
+  advertiseRoutes: ['192.168.1.0/24', 'fd00:1::/64'], // Surge、sing-box
   underlyingProxy: 'DIRECT', // Mihomo、Surge、sing-box
   testUrl: 'http://100.64.0.1/', // Surge，仅支持 HTTP URL
   testTimeout: 5, // Surge
@@ -566,7 +569,7 @@ Tailscale 节点支持输出为 Stash、Mihomo（`clashCore: 'clash.meta'`）、
 | Surgio 字段 | 说明 | Stash | Mihomo | Surge | sing-box |
 | --- | --- | :---: | :---: | :---: | :---: |
 | `nodeName` | 节点名称 | ✓ | ✓ | ✓ | ✓ |
-| `authKey` | Tailscale 鉴权密钥（Auth Key），用于自动登录并将设备加入 tailnet | ✓ | ✓ | ✓（必填） | ✓ |
+| `authKey` | Tailscale 鉴权密钥（Auth Key），用于自动登录并将设备加入 tailnet | ✓ | ✓ | ✓ | ✓ |
 | `hostname` | 节点在 tailnet 中显示的主机名，默认使用系统主机名 | ✓ | ✓ | ✓ | ✓ |
 | `controlUrl` | 自定义控制服务器地址，默认 `https://controlplane.tailscale.com`，可指向 Headscale 等自建服务 | ✓ | ✓ | ✓ | ✓ |
 | `exitNode` | 用作出口节点（exit node）的节点名称或 IP 地址 | ✓ | ✓ | ✓ | ✓ |
@@ -584,14 +587,19 @@ Tailscale 节点支持输出为 Stash、Mihomo（`clashCore: 'clash.meta'`）、
 | `preferIpv6` | 是否优先使用 IPv6 | — | — | ✓ | — |
 | `dnsServers` | 自定义 DNS 服务器列表 | — | — | ✓ | — |
 | `mtu` | 网络接口的 MTU（最大传输单元），取值范围 576～1420 | — | — | ✓ | — |
+| `allowPeerAccess` | 是否接受其它 tailnet 节点发起的入站连接（需要 Surge iOS 6.0.0+ / Mac 6.11.0+） | — | — | ✓ | — |
+| `advertiseExitNode` | 是否将本设备通告为出口节点（Surge iOS 6.0.0+ / Mac 6.11.0+、sing-box 1.12.0+） | — | — | ✓ | ✓ |
+| `advertiseRoutes` | 向 tailnet 通告的子网路由 CIDR 前缀列表，前缀不能包含主机位，默认路由请使用 `advertiseExitNode`（Surge iOS 6.0.0+ / Mac 6.11.0+、sing-box 1.12.0+） | — | — | ✓ | ✓ |
 | `testUrl` | 节点可用性测试所使用的 URL（Surge 仅支持 HTTP URL） | — | — | ✓ | — |
 | `testTimeout` | 节点测试超时时间（秒），[公共属性](#nodeconfig-公共属性) | — | — | ✓ | — |
 | `ecn` | 是否启用 ECN，[公共属性](#nodeconfig-公共属性) | — | — | ✓ | — |
 | `noErrorAlert` | 是否在连接出错时不弹出提示 | — | — | ✓ | — |
 
-Stash 和 Mihomo 可以省略 `authKey`，然后使用客户端提供的交互认证流程；Surge 不支持交互认证，因此生成 Surge 配置时缺少 `authKey` 会直接报错。
+Stash 和 Mihomo 可以省略 `authKey`，然后使用客户端提供的交互认证流程；sing-box 也可以省略 `authKey`。生成 Surge 配置时，省略 `authKey` 会自动输出 `interactive-login=true`（需要 Surge iOS 5.21.0+ 或 Mac 6.8.0+）；用户需要在 Surge 的策略编辑器中完成网页登录，且登录态仅保存在当前设备本地，不会随配置复制到其它设备。
 
 Surgio 不会为 `exitNode` 注入统一默认值：Stash 省略时会尝试自动选择可用 exit node，Mihomo 省略时不会配置 exit node，Surge 省略时默认为 `none`。需要跨客户端一致行为时请显式设置该字段，并注意各客户端支持的特殊值不同。
+
+在 Surge 中，`allowPeerAccess`、`advertiseExitNode` 和 `advertiseRoutes` 需要 iOS 6.0.0+ 或 Mac 6.11.0+，配置 `advertiseExitNode` 或 `advertiseRoutes` 时 Surge 会自动隐含开启 `allow-peer-access`。`advertiseRoutes` 仅接受不含主机位的网络前缀（如 `192.168.1.0/24`、`fd00:1::/64`），通告默认路由请使用 `advertiseExitNode`。在 sing-box 中，`advertiseExitNode: true` 不能与 `exitNode` 同时配置，否则该节点会输出警告并被省略。
 
 sing-box 将 Tailscale 视为 [endpoint](https://sing-box.sagernet.org/configuration/endpoint/tailscale) 而非 outbound，需要使用 `getSingboxEndpoints` 生成并放入配置的 `endpoints` 字段，详见 [sing-box 客户端文档](/guide/client/sing-box#tailscale-等-endpoint-节点)。
 

@@ -46,9 +46,11 @@ export const getSingboxNodes = function (
 export const getSingboxEndpoints = function (
   list: ReadonlyArray<PossibleNodeConfigType>,
   filter?: NodeFilterType | SortedNodeFilterType,
+  options: FormatterOptions = {},
 ) {
+  const logger = options.logger ?? defaultLogger
   return applyFilter(list, filter)
-    .flatMap(endpointMapper)
+    .flatMap((nodeConfig) => endpointMapper(nodeConfig, logger))
     .filter((item): item is Record<string, any> => checkNotNullish(item))
 }
 
@@ -64,7 +66,7 @@ export const getSingboxNodeNames = function (
 
   return [
     ...getSingboxNodes(list, filter, options),
-    ...getSingboxEndpoints(list, filter),
+    ...getSingboxEndpoints(list, filter, options),
   ].map((item) => item.tag)
 }
 
@@ -552,9 +554,16 @@ function applySnellV6Options(
  * @see https://sing-box.sagernet.org/configuration/endpoint/wireguard
  * @see https://sing-box.sagernet.org/configuration/endpoint/tailscale
  */
-function endpointMapper(nodeConfig: PossibleNodeConfigType) {
+function endpointMapper(nodeConfig: PossibleNodeConfigType, logger: Logger) {
   switch (nodeConfig.type) {
     case NodeTypeEnum.Tailscale:
+      if (nodeConfig.advertiseExitNode && nodeConfig.exitNode) {
+        logger.warn(
+          `sing-box 的 Tailscale 节点不能同时配置 advertiseExitNode 和 exitNode，节点 ${nodeConfig.nodeName} 会被省略`,
+        )
+        return null
+      }
+
       return prune(
         applyEndpointDialOptions(
           {
@@ -567,6 +576,8 @@ function endpointMapper(nodeConfig: PossibleNodeConfigType) {
             accept_routes: nodeConfig.acceptRoutes,
             exit_node: nodeConfig.exitNode,
             exit_node_allow_lan_access: nodeConfig.exitNodeAllowLanAccess,
+            advertise_routes: nodeConfig.advertiseRoutes,
+            advertise_exit_node: nodeConfig.advertiseExitNode,
             state_directory: nodeConfig.stateDir,
             routing_mark: nodeConfig.routingMark,
           },

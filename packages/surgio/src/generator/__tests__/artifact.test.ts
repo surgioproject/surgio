@@ -289,8 +289,14 @@ test('getRenderContext', async () => {
         nodeName: 'tailnet',
         authKey: 'tskey-auth-example',
       },
+      {
+        type: NodeTypeEnum.Tailscale,
+        nodeName: 'interactive-tailnet',
+      },
     ]),
-  ).toBe('[Tailscale tailnet]\nauth-key=tskey-auth-example')
+  ).toBe(
+    '[Tailscale tailnet]\nauth-key=tskey-auth-example\n\n[Tailscale interactive-tailnet]\ninteractive-login=true',
+  )
 })
 
 test('getRenderContext injects the artifact logger into getV2rayNNodes', async () => {

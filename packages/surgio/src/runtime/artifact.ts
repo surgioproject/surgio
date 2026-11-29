@@ -377,7 +377,7 @@ export const createArtifactRenderContext = (options: {
     getClashNodeNames: boundGetClashNodeNames,
     getSingboxNodes: bindFormatter(getSingboxNodes),
     getSingboxNodeNames: bindFilterAwareFormatter(getSingboxNodeNames),
-    getSingboxEndpoints,
+    getSingboxEndpoints: bindFormatter(getSingboxEndpoints),
     getSingboxRules: (ruleText: string, outbound?: string) =>
       convertRulesToSingbox(ruleText, {
         outbound,

@@ -831,21 +831,78 @@ test('getSurgeNodes and getSurgeTailscaleNodes generate Tailscale policy', () =>
   )
 })
 
-test('Surge Tailscale generation requires authKey', () => {
+test('Surge Tailscale uses interactive-login when authKey is omitted', () => {
   const nodeList: ReadonlyArray<PossibleNodeConfigType> = [
     {
       type: NodeTypeEnum.Tailscale,
       nodeName: 'interactive-tailnet',
+      hostname: 'surge-mac',
+      controlUrl: 'https://controlplane.tailscale.com',
+      underlyingProxy: 'upstream',
+    },
+    {
+      type: NodeTypeEnum.Tailscale,
+      nodeName: 'minimal-tailnet',
     },
   ]
 
-  for (const generate of [
-    () => surge.getSurgeNodes(nodeList),
-    () => surge.getSurgeTailscaleNodes(nodeList),
-  ]) {
-    expect(generate).toThrow('interactive-tailnet')
-    expect(generate).toThrow('authKey')
-  }
+  expect(surge.getSurgeNodes(nodeList)).toBe(
+    [
+      'interactive-tailnet = tailscale, section-name=interactive-tailnet, underlying-proxy=upstream',
+      'minimal-tailnet = tailscale, section-name=minimal-tailnet',
+    ].join('\n'),
+  )
+  expect(surge.getSurgeNodeNames(nodeList)).toBe(
+    'interactive-tailnet, minimal-tailnet',
+  )
+  expect(surge.getSurgeTailscaleNodes(nodeList)).toBe(
+    [
+      [
+        '[Tailscale interactive-tailnet]',
+        'interactive-login=true',
+        'control-url=https://controlplane.tailscale.com',
+        'hostname=surge-mac',
+      ].join('\n'),
+      ['[Tailscale minimal-tailnet]', 'interactive-login=true'].join('\n'),
+    ].join('\n\n'),
+  )
+})
+
+test('getSurgeTailscaleNodes formats incoming access and advertised routes', () => {
+  const nodeList: ReadonlyArray<PossibleNodeConfigType> = [
+    {
+      type: NodeTypeEnum.Tailscale,
+      nodeName: 'home-router',
+      authKey: 'tskey-auth-example',
+      allowPeerAccess: true,
+      advertiseExitNode: true,
+      advertiseRoutes: ['192.168.1.0/24', 'fd00:1::/64'],
+    },
+    {
+      type: NodeTypeEnum.Tailscale,
+      nodeName: 'explicit-false',
+      allowPeerAccess: false,
+      advertiseExitNode: false,
+    },
+  ]
+
+  expect(surge.getSurgeTailscaleNodes(nodeList)).toBe(
+    [
+      [
+        '[Tailscale home-router]',
+        'auth-key=tskey-auth-example',
+        'allow-peer-access=true',
+        'advertise-exit-node=true',
+        'advertise-routes=192.168.1.0/24, fd00:1::/64',
+      ].join('\n'),
+      [
+        '[Tailscale explicit-false]',
+        'interactive-login=true',
+        'allow-peer-access=false',
+        'advertise-exit-node=false',
+      ].join('\n'),
+    ].join('\n\n'),
+  )
 })
 
 test('Surge omits Shadowsocksr nodes', () => {
@@ -1011,7 +1068,7 @@ test('getSurgeNodes omits unknown ipVersion values', () => {
   )
 })
 
-test('getSurgeNodes omits VLESS nodes unless enableVless is set', () => {
+test('getSurgeNodes outputs VLESS nodes by default and omits when enableVless is false', () => {
   const warn = vi.fn()
   const logger = { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() }
   const node = {
@@ -1023,8 +1080,14 @@ test('getSurgeNodes omits VLESS nodes unless enableVless is set', () => {
     uuid: '1386f85e-657b-4d6e-9d56-78badb75e1fd',
     network: 'tcp',
   } as const
+  const expected =
+    'vless tcp = vless, example.com, 443, username=1386f85e-657b-4d6e-9d56-78badb75e1fd, tls=true'
 
-  expect(surge.getSurgeNodes([node], undefined, { logger })).toBe('')
+  expect(surge.getSurgeNodes([node], undefined, { logger })).toBe(expected)
+  expect(
+    surge.getSurgeNodes([{ ...node, surgeConfig: {} }], undefined, { logger }),
+  ).toBe(expected)
+  expect(warn).not.toHaveBeenCalled()
   expect(
     surge.getSurgeNodes(
       [{ ...node, surgeConfig: { enableVless: false } }],
@@ -1044,7 +1107,6 @@ test('getSurgeNodes - VLESS', () => {
     port: 443,
     method: 'none',
     uuid: '1386f85e-657b-4d6e-9d56-78badb75e1fd',
-    surgeConfig: { enableVless: true },
   } as const
 
   expect(
@@ -1104,7 +1166,6 @@ test('getSurgeNodes - VLESS Encryption and XHTTP', () => {
     port: 443,
     method: 'none',
     uuid: '1386f85e-657b-4d6e-9d56-78badb75e1fd',
-    surgeConfig: { enableVless: true },
   } as const
 
   expect(
@@ -1177,7 +1238,6 @@ test('getSurgeNodes omits VLESS combinations Surge does not support', () => {
     port: 443,
     method: 'none',
     uuid: '1386f85e-657b-4d6e-9d56-78badb75e1fd',
-    surgeConfig: { enableVless: true },
   } as const
   const nodeList: PossibleNodeConfigType[] = [
     { ...base, nodeName: 'h2 transport', network: 'h2' },

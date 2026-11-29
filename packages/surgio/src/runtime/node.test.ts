@@ -404,4 +404,83 @@ describe('Node Surgio runtime', () => {
     )
     await runtime.close()
   })
+
+  test('defaults surgeConfig.enableVless to true and respects global and per-node overrides', async () => {
+    const project = await loadSurgioProject(fixture)
+    const vlessNode = (
+      nodeName: string,
+      surgeConfig?: { enableVless?: boolean; vmessAEAD?: boolean },
+    ) => ({
+      type: NodeTypeEnum.Vless as const,
+      nodeName,
+      hostname: 'example.com',
+      port: 443,
+      method: 'none' as const,
+      uuid: '1386f85e-657b-4d6e-9d56-78badb75e1fd',
+      network: 'tcp' as const,
+      ...(surgeConfig ? { surgeConfig } : null),
+    })
+
+    const defaultConfig = normalizeProjectConfig(fixture, { artifacts: [] })
+    const disabledConfig = normalizeProjectConfig(fixture, {
+      artifacts: [],
+      surgeConfig: { enableVless: false },
+    })
+
+    expect(defaultConfig.surgeConfig?.enableVless).toBe(true)
+    expect(disabledConfig.surgeConfig?.enableVless).toBe(false)
+
+    const defaultRuntime = createNodeSurgioRuntime(
+      {
+        ...project,
+        config: defaultConfig,
+        providers: {
+          demo: {
+            type: SupportProviderEnum.Custom,
+            nodeList: [
+              vlessNode('default-vless'),
+              vlessNode('opted-out-vless', { enableVless: false }),
+            ],
+          },
+        },
+      },
+      { cache: new TtlCache({ store: new MemoryStore() }) },
+    )
+    const disabledRuntime = createNodeSurgioRuntime(
+      {
+        ...project,
+        config: disabledConfig,
+        providers: {
+          demo: {
+            type: SupportProviderEnum.Custom,
+            nodeList: [
+              vlessNode('inherited-disabled'),
+              vlessNode('other-surge-opt', { vmessAEAD: false }),
+              vlessNode('opted-in-vless', { enableVless: true }),
+            ],
+          },
+        },
+      },
+      { cache: new TtlCache({ store: new MemoryStore() }) },
+    )
+
+    try {
+      const defaultResult = await defaultRuntime.renderProviders({
+        providers: 'demo',
+        format: 'surge',
+      })
+      expect(defaultResult.body).toContain('default-vless = vless,')
+      expect(defaultResult.body).not.toContain('opted-out-vless')
+
+      const disabledResult = await disabledRuntime.renderProviders({
+        providers: 'demo',
+        format: 'surge',
+      })
+      expect(disabledResult.body).not.toContain('inherited-disabled')
+      expect(disabledResult.body).not.toContain('other-surge-opt')
+      expect(disabledResult.body).toContain('opted-in-vless = vless,')
+    } finally {
+      await Promise.all([defaultRuntime.close(), disabledRuntime.close()])
+    }
+  })
 })
