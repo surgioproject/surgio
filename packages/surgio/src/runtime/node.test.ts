@@ -16,6 +16,7 @@ import { createProviderRuntime } from './providers.js'
 import * as interpreter from './snippet-interpreter.js'
 
 import type { KvStore } from '../cache/types.js'
+import type { ProviderFormat } from './public.js'
 
 const fixture = path.resolve(import.meta.dirname, '../../test/fixture/plain')
 
@@ -39,7 +40,7 @@ class MemoryStore implements KvStore {
 
 describe('Provider runtime', () => {
   test.each(['standalone', 'node', 'worker'])(
-    '%s returns filtered Clash objects and usage without fetching rule snippets',
+    '%s resolves once for multiple formats without fetching rule snippets',
     async (kind) => {
       const url = 'https://provider.example/demo'
       const fetchMock = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
@@ -97,14 +98,30 @@ describe('Provider runtime', () => {
                 },
                 options,
               )
-      const result = await runtime.resolveClashProvider(
-        'demo',
-        'customFilters.mine',
-      )
-      expect(result.proxies).toMatchObject([
+      const result = await runtime.resolveProvider('demo', 'customFilters.mine')
+      expect(result.name).toBe('demo')
+      expect(result.nodes).toMatchObject([
+        {
+          nodeName: 'US Demo',
+          type: NodeTypeEnum.Shadowsocks,
+          password: '0001',
+        },
+      ])
+      expect(result.nodes[0]).not.toHaveProperty('provider')
+      expect(JSON.stringify(result)).not.toContain(url)
+      const proxies = runtime.convert(result.nodes, 'clash')
+      expect(proxies).toMatchObject([
         { name: 'US Demo', type: 'ss', password: '0001' },
       ])
-      expect(result.proxies[0]).not.toHaveProperty('provider')
+      expect(runtime.convert(result.nodes, 'singbox')).toMatchObject({
+        outbounds: [{ tag: 'US Demo', type: 'shadowsocks' }],
+        endpoints: [],
+      })
+      expect(runtime.convert(result.nodes, 'egern')).toMatchObject([
+        { shadowsocks: { name: 'US Demo' } },
+      ])
+      expect(runtime.convert(result.nodes, 'surge')).toContain('US Demo = ss')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
       expect(result.subscriptionUserInfo).toEqual({
         upload: 1,
         download: 2,
@@ -112,20 +129,62 @@ describe('Provider runtime', () => {
         expire: 2000000000,
       })
       const exported = await runtime.exportProviders(['demo'], 'clash', 'mine')
-      expect(YAML.parse(exported.body)).toEqual({ proxies: result.proxies })
+      expect(YAML.parse(exported.body)).toEqual({ proxies })
       expect(exported.subscriptionUserInfo).toEqual(result.subscriptionUserInfo)
-      const excluded = await runtime.resolveClashProvider(
-        'demo',
-        'trojanFilter',
-      )
-      expect(excluded.proxies).toEqual([])
+      const excluded = await runtime.resolveProvider('demo', 'trojanFilter')
+      expect(excluded.nodes).toEqual([])
       expect(excluded.subscriptionUserInfo).toEqual(result.subscriptionUserInfo)
       await expect(
-        runtime.resolveClashProvider('demo', 'missing'),
+        runtime.resolveProvider('demo', 'missing'),
       ).rejects.toMatchObject({ name: 'UnknownFilterError' })
       expect(fetchMock).toHaveBeenCalledTimes(1)
     },
   )
+
+  test('converting the same nodes does not re-run the provider or its filter', async () => {
+    const nodeList = vi.fn(async () => [
+      {
+        type: NodeTypeEnum.Shadowsocks as const,
+        nodeName: 'demo',
+        hostname: 'example.org',
+        port: 443,
+        method: 'aes-128-gcm' as const,
+        password: 'demo',
+      },
+    ])
+    const filter = vi.fn(() => true)
+    const runtime = createProviderRuntime(
+      {
+        artifacts: [],
+        providers: { demo: defineCustomProvider({ nodeList }) },
+      },
+      { cache: new TtlCache({ store: new MemoryStore() }) },
+    )
+    const { nodes } = await runtime.resolveProvider('demo', filter)
+    const formats: ProviderFormat[] = [
+      'clash',
+      'clash-provider',
+      'egern',
+      'singbox',
+      'surge',
+      'surfboard',
+      'quantumultx',
+      'loon',
+      'shadowsocks',
+      'shadowsocksr',
+      'v2rayn',
+    ]
+    const outputs = formats.map((format) =>
+      runtime.serialize(runtime.convert(nodes, format)),
+    )
+    expect(nodeList).toHaveBeenCalledOnce()
+    expect(filter).toHaveBeenCalledOnce()
+    for (const [index, format] of formats.entries()) {
+      expect(outputs[index]).toBe(
+        (await runtime.exportProviders(['demo'], format)).body,
+      )
+    }
+  })
 
   test('exports in caller order with usage from the first provider', async () => {
     const provider = (name: string, total: number) => ({
@@ -160,9 +219,7 @@ describe('Provider runtime', () => {
     await expect(runtime.exportProviders([], 'clash')).rejects.toThrow(
       '至少需要一个 Provider',
     )
-    await expect(runtime.resolveClashProvider('missing')).rejects.toThrow(
-      'missing',
-    )
+    await expect(runtime.resolveProvider('missing')).rejects.toThrow('missing')
   })
 })
 

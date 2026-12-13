@@ -12,6 +12,7 @@ import {
   type CloudflareKvNamespace,
 } from 'surgio/cache/cloudflare'
 import { createSurgioRuntime, type WorkerManifest } from 'surgio/worker'
+import { createProviderRuntime } from 'surgio/runtime/providers'
 import { buildWorkerManifest } from 'surgio/worker/build'
 import {
   defineSurgioProject,
@@ -143,3 +144,28 @@ void runtimeFactory
 void runtimeLogger
 void manifestBuilder
 void manifest
+
+async function consumeProvider(cache: TtlCache) {
+  const runtime = createProviderRuntime(workerProject, { cache })
+  const { nodes } = await runtime.resolveProvider('demo')
+  const first = nodes[0]
+  if (first?.type === NodeTypeEnum.Shadowsocks) {
+    const method: string = first.method
+    void method
+  }
+  // @ts-expect-error Resolved nodes do not expose the runtime Provider.
+  void first.provider
+  const clash = runtime.convert(nodes, 'clash')
+  const egern = runtime.convert(nodes, 'egern')
+  const { outbounds, endpoints } = runtime.convert(nodes, 'singbox')
+  const surge: string = runtime.convert(nodes, 'surge')
+  return [
+    clash.length,
+    egern.length,
+    outbounds.length,
+    endpoints.length,
+    surge,
+    runtime.serialize(clash),
+  ]
+}
+void consumeProvider

@@ -13,7 +13,10 @@ import type { RuntimeConfig } from './core.js'
 export { createHttpClient } from './http-client.js'
 export type {
   ProviderFormat,
+  ProviderNode,
+  ProviderOutputs,
   ProviderRuntime,
+  ResolvedProvider,
   RuntimeOptions,
 } from './public.js'
 

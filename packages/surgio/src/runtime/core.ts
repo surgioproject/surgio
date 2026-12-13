@@ -1,7 +1,7 @@
 import { logger as defaultLogger } from '@surgio/logger'
 
+import { applyFilter } from '../filters/index.js'
 import { createProvider } from '../provider/create-provider.js'
-import { getClashNodes } from '../utils/clash.js'
 import { ArtifactValidator } from '../validators/index.js'
 
 import {
@@ -13,7 +13,11 @@ import {
 import { buildRenderedArtifactCacheKey } from './cache-key.js'
 import { createDefaultDomainResolver } from './dns.js'
 import { resolveFilterByName } from './filter.js'
-import { formatProviderNodes } from './format.js'
+import {
+  convertProviderNodes,
+  formatProviderNodes,
+  serializeProviderOutput,
+} from './format.js'
 import { createHttpClient } from './http-client.js'
 import { withProviderError } from './provider-error.js'
 import { loadRemoteSnippets } from './remote-snippet.js'
@@ -192,14 +196,16 @@ export const createProviderCore = (
   }
 
   const providerMethods: ProviderRuntime = {
-    async resolveClashProvider(provider, filter) {
+    async resolveProvider(provider, filter) {
       const { nodeList, selectedFilter, subscriptionUserInfo } =
         await resolveProviders({ provider }, { filter })
-      return {
-        proxies: getClashNodes(nodeList, selectedFilter, { logger }),
-        subscriptionUserInfo,
-      }
+      const nodes = applyFilter(nodeList, selectedFilter).map(
+        ({ provider: _provider, ...node }) => node,
+      )
+      return { name: provider, nodes, subscriptionUserInfo }
     },
+    convert: (nodes, format) => convertProviderNodes(nodes, format, { logger }),
+    serialize: serializeProviderOutput,
     async exportProviders([provider, ...combineProviders], format, filter) {
       if (!provider) throw new Error('至少需要一个 Provider')
       const { nodeList, selectedFilter, subscriptionUserInfo } =

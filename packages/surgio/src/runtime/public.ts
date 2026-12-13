@@ -3,23 +3,41 @@ import type { TtlCache } from '../cache/core.js'
 import type {
   ArtifactConfig,
   NodeFilterType,
+  PossibleNodeConfigType,
   SortedNodeFilterType,
   SubscriptionUserinfo,
 } from '../types.js'
 import type { RuntimeDomainResolver, RuntimeNetworkOptions } from './types.js'
 
-export type ProviderFormat =
-  | 'clash'
-  | 'clash-provider'
-  | 'egern'
-  | 'loon'
-  | 'quantumultx'
-  | 'shadowsocks'
-  | 'shadowsocksr'
-  | 'singbox'
-  | 'surfboard'
-  | 'surge'
-  | 'v2rayn'
+// Distribute over the protocol union to retain protocol-specific properties.
+type WithoutProvider<T> = T extends unknown ? Omit<T, 'provider'> : never
+export type ProviderNode = Readonly<WithoutProvider<PossibleNodeConfigType>>
+
+export interface ResolvedProvider {
+  readonly name: string
+  readonly nodes: readonly ProviderNode[]
+  readonly subscriptionUserInfo?: SubscriptionUserinfo
+}
+
+type ConfigEntry = Readonly<Record<string, unknown>>
+
+export interface ProviderOutputs {
+  clash: readonly ConfigEntry[]
+  'clash-provider': readonly ConfigEntry[]
+  egern: ReadonlyArray<Readonly<Record<string, ConfigEntry>>>
+  singbox: {
+    readonly outbounds: readonly ConfigEntry[]
+    readonly endpoints: readonly ConfigEntry[]
+  }
+  loon: string
+  quantumultx: string
+  shadowsocks: string
+  shadowsocksr: string
+  surfboard: string
+  surge: string
+  v2rayn: string
+}
+export type ProviderFormat = keyof ProviderOutputs
 
 export interface RenderArtifactOptions {
   readonly accessToken?: string
@@ -52,14 +70,18 @@ export interface ProviderSummary {
 }
 
 export interface ProviderRuntime {
-  /** Resolve a single source so the caller can retain its identity when merging proxies. */
-  resolveClashProvider(
+  /** Filter while provider identity is available, then detach the provider instance. */
+  resolveProvider(
     provider: string,
     filter?: RenderArtifactOptions['filter'],
-  ): Promise<{
-    readonly proxies: ReadonlyArray<Readonly<Record<string, unknown>>>
-    readonly subscriptionUserInfo?: SubscriptionUserinfo
-  }>
+  ): Promise<ResolvedProvider>
+  /** Convert an already resolved list without fetching or re-running provider hooks. */
+  convert<F extends ProviderFormat>(
+    nodes: readonly ProviderNode[],
+    format: F,
+  ): ProviderOutputs[F]
+  /** Serialize a conversion result using the same encoding as a provider export. */
+  serialize(output: ProviderOutputs[ProviderFormat]): string
   /** Format providers in the given order, with usage information from the first. */
   exportProviders(
     providers: readonly string[],

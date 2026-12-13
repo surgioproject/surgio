@@ -32,8 +32,12 @@ describe('Surgio Worker fixture', () => {
       },
       { cache: new TtlCache() },
     )
-    const { proxies } = await runtime.resolveClashProvider('demo')
-    expect(proxies).toMatchObject([
+    const { nodes } = await runtime.resolveProvider('demo')
+    expect(runtime.convert(nodes, 'singbox').outbounds).toMatchObject([
+      { tag: 'Demo' },
+    ])
+    expect(runtime.convert(nodes, 'surge')).toContain('Demo = ss')
+    expect(runtime.convert(nodes, 'clash')).toMatchObject([
       { name: 'Demo', type: 'ss', server: 'example.org' },
     ])
   })
