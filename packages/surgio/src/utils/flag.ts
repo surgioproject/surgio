@@ -3,6 +3,8 @@ import _ from 'lodash'
 
 import { FLAGS } from '../misc/flag_cn.js'
 
+import type { CommandConfigBeforeNormalize } from '../types.js'
+
 interface FlagMatcher {
   emoji: string
   matches: (str: string, uppercase: string) => boolean
@@ -41,6 +43,16 @@ export const addFlagMap = (name: string | RegExp, emoji: string): void => {
   const matcher = createFlagMatcher(name, emoji)
   flagMap.delete(name)
   customFlagMap.set(name, matcher)
+}
+
+export const registerFlags = (
+  flags: CommandConfigBeforeNormalize['flags'],
+): void => {
+  for (const [emoji, names] of Object.entries(flags ?? {})) {
+    for (const name of Array.isArray(names) ? names : [names]) {
+      addFlagMap(name, emoji)
+    }
+  }
 }
 
 export const prependFlag = (

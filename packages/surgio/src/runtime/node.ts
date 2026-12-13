@@ -18,7 +18,11 @@ import { createRuntimeCore } from './core.js'
 import type { ProjectProviderDefinition } from '../project/types.js'
 import type { LoadedSurgioProject } from '../project/node.js'
 import type { TtlCache } from '../cache/core.js'
-import type { RuntimeOptions, SurgioRuntime } from './public.js'
+import type {
+  ProviderRuntime,
+  RuntimeOptions,
+  SurgioRuntime,
+} from './public.js'
 
 export interface NodeRuntimeOptions extends Omit<
   RuntimeOptions,
@@ -31,7 +35,7 @@ export interface NodeRuntimeOptions extends Omit<
 export const createNodeSurgioRuntime = (
   project: LoadedSurgioProject,
   options: NodeRuntimeOptions = {},
-): SurgioRuntime => {
+): SurgioRuntime & ProviderRuntime => {
   const config = project.config
 
   const getProviderDefinition = (

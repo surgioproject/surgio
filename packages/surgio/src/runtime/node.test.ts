@@ -1,14 +1,18 @@
 import path from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
+import YAML from 'yaml'
 
 import { TtlCache } from '../cache/core.js'
 import { normalizeProjectConfig } from '../config.js'
 import { defineCustomProvider } from '../project/authoring.js'
+import { defineSurgioProject } from '../project/core.js'
+import { projectToRuntimeProjection } from '../project/internal.js'
 import { loadSurgioProject } from '../project/node.js'
 import { NodeTypeEnum, SupportProviderEnum } from '../types.js'
 import { createSurgioRuntime } from '../worker/runtime.js'
 
 import { createNodeSurgioRuntime } from './node.js'
+import { createProviderRuntime } from './providers.js'
 import * as interpreter from './snippet-interpreter.js'
 
 import type { KvStore } from '../cache/types.js'
@@ -32,6 +36,135 @@ class MemoryStore implements KvStore {
   }
   async close() {}
 }
+
+describe('Provider runtime', () => {
+  test.each(['standalone', 'node', 'worker'])(
+    '%s returns filtered Clash objects and usage without fetching rule snippets',
+    async (kind) => {
+      const url = 'https://provider.example/demo'
+      const fetchMock = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+        expect(new Request(input).url).toBe(url)
+        return new Response(
+          'proxies:\n  - {name: Demo, type: ss, server: example.org, port: 443, cipher: aes-128-gcm, password: "0001"}',
+          {
+            headers: {
+              'subscription-userinfo':
+                'upload=1; download=2; total=100; expire=2000000000',
+            },
+          },
+        )
+      })
+      const project = defineSurgioProject({
+        artifacts: [],
+        templateDir: './unused',
+        remoteSnippets: [{ name: 'unused', url: 'https://rules.example/list' }],
+        providers: {
+          demo: {
+            type: SupportProviderEnum.Clash,
+            url,
+            renameNode: (name) => 'US ' + name,
+          },
+        },
+        customFilters: { mine: (node) => node.provider?.name === 'demo' },
+      })
+      const options = {
+        cache: new TtlCache({ store: new MemoryStore() }),
+        fetch: fetchMock,
+      }
+      const { config, providers } = projectToRuntimeProjection(project)
+      const runtime =
+        kind === 'standalone'
+          ? createProviderRuntime(project, options)
+          : kind === 'node'
+            ? createNodeSurgioRuntime(
+                {
+                  source: 'project',
+                  cwd: fixture,
+                  providers,
+                  config: normalizeProjectConfig(fixture, config),
+                },
+                options,
+              )
+            : createSurgioRuntime(
+                {
+                  surgioVersion: 'test',
+                  config,
+                  providers,
+                  templates: {},
+                  rawTemplates: {},
+                  jsonTemplates: {},
+                  artifactTemplates: {},
+                },
+                options,
+              )
+      const result = await runtime.resolveClashProvider(
+        'demo',
+        'customFilters.mine',
+      )
+      expect(result.proxies).toMatchObject([
+        { name: 'US Demo', type: 'ss', password: '0001' },
+      ])
+      expect(result.proxies[0]).not.toHaveProperty('provider')
+      expect(result.subscriptionUserInfo).toEqual({
+        upload: 1,
+        download: 2,
+        total: 100,
+        expire: 2000000000,
+      })
+      const exported = await runtime.exportProviders(['demo'], 'clash', 'mine')
+      expect(YAML.parse(exported.body)).toEqual({ proxies: result.proxies })
+      expect(exported.subscriptionUserInfo).toEqual(result.subscriptionUserInfo)
+      const excluded = await runtime.resolveClashProvider(
+        'demo',
+        'trojanFilter',
+      )
+      expect(excluded.proxies).toEqual([])
+      expect(excluded.subscriptionUserInfo).toEqual(result.subscriptionUserInfo)
+      await expect(
+        runtime.resolveClashProvider('demo', 'missing'),
+      ).rejects.toMatchObject({ name: 'UnknownFilterError' })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  test('exports in caller order with usage from the first provider', async () => {
+    const provider = (name: string, total: number) => ({
+      type: SupportProviderEnum.Custom as const,
+      nodeList: [
+        {
+          type: NodeTypeEnum.Shadowsocks as const,
+          nodeName: name,
+          hostname: 'example.org',
+          port: 443,
+          method: 'aes-128-gcm' as const,
+          password: 'demo',
+        },
+      ],
+      getSubscriptionUserInfo: async () => ({
+        upload: 0,
+        download: 0,
+        total,
+        expire: 2000000000,
+      }),
+    })
+    const runtime = createProviderRuntime(
+      {
+        artifacts: [],
+        providers: { one: provider('one', 1), two: provider('two', 2) },
+      },
+      { cache: new TtlCache({ store: new MemoryStore() }) },
+    )
+    const result = await runtime.exportProviders(['two', 'one'], 'surge')
+    expect(result.body).toMatch(/^two = [^\n]+\none = /)
+    expect(result.subscriptionUserInfo?.total).toBe(2)
+    await expect(runtime.exportProviders([], 'clash')).rejects.toThrow(
+      '至少需要一个 Provider',
+    )
+    await expect(runtime.resolveClashProvider('missing')).rejects.toThrow(
+      'missing',
+    )
+  })
+})
 
 describe('Node Surgio runtime', () => {
   test('coalesces remote snippet downloads and reuses each parsed macro', async () => {

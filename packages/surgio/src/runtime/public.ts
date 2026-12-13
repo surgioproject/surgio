@@ -51,6 +51,26 @@ export interface ProviderSummary {
   readonly supportGetSubscriptionUserInfo: boolean
 }
 
+export interface ProviderRuntime {
+  /** Resolve a single source so the caller can retain its identity when merging proxies. */
+  resolveClashProvider(
+    provider: string,
+    filter?: RenderArtifactOptions['filter'],
+  ): Promise<{
+    readonly proxies: ReadonlyArray<Readonly<Record<string, unknown>>>
+    readonly subscriptionUserInfo?: SubscriptionUserinfo
+  }>
+  /** Format providers in the given order, with usage information from the first. */
+  exportProviders(
+    providers: readonly string[],
+    format: ProviderFormat,
+    filter?: RenderArtifactOptions['filter'],
+  ): Promise<{
+    readonly body: string
+    readonly subscriptionUserInfo?: SubscriptionUserinfo
+  }>
+}
+
 export interface SurgioRuntime {
   renderArtifact(
     name: string,

@@ -43,30 +43,29 @@ module.exports = defineCustomProvider(async function () {
 })
 ```
 
-## 在 Worker 中直接获取节点 <Badge text="未发布" vertical="middle" />
+## 直接获取 Provider 节点 <Badge text="未发布" vertical="middle" />
 
-如果你在 Worker 中自行组装配置，可以从 `surgio/worker/providers` 导入 `createProviderRuntime`。它接受 `surgio.project.ts` 默认导出的项目和运行时选项，无需生成模板 manifest。只使用 Provider 时，项目中的 `artifacts` 可以设为 `[]`。
+如果你在 Node.js 或 Cloudflare Workers 中自行组装配置，可以用 `surgio/runtime/providers` 直接获取节点。这个入口使用项目中显式注册的 Provider，无需模板目录或预编译 manifest。只使用 Provider 时，项目中的 `artifacts` 可以设为 `[]`。
 
-下面的例子假设项目中已注册名为 `demo` 的 Provider，并绑定了 [Cloudflare KV](/guide/custom-config#cache)。
+下面的例子假设 `surgio.project.ts` 注册了名为 `demo` 的 Provider。调用方传入适合当前运行环境的缓存。
 
 ```ts
-import { createCloudflareKvStore } from 'surgio/cache/cloudflare'
-import { TtlCache } from 'surgio/cache/core'
-import { createProviderRuntime } from 'surgio/worker/providers'
+import type { TtlCache } from 'surgio/cache/core'
+import { createProviderRuntime } from 'surgio/runtime/providers'
 
 import project from './surgio.project.ts'
 
-async function getProxies(env: Env) {
-  const cache = new TtlCache({ store: createCloudflareKvStore(env.SURGIO_CACHE) })
+export async function getProxies(cache: TtlCache) {
   const runtime = createProviderRuntime(project, { cache })
-  const { proxies, subscriptionUserInfo } = await runtime.resolveClashProvider('demo')
-  return { proxies, subscriptionUserInfo }
+  return runtime.resolveClashProvider('demo')
 }
 ```
 
-- `resolveClashProvider(name, filter?)` 返回 Clash 节点对象数组和可选的订阅用量信息。合并多个来源时可以分别调用，保留各自的注册名。
+- Node.js 可使用 `surgio/cache/filesystem` 中的 `createFilesystemStore()`。Cloudflare Workers 需启用 `nodejs_compat`，可使用 `surgio/cache/cloudflare` 中的 `createCloudflareKvStore(env.SURGIO_CACHE)`。将存储实例传入 `new TtlCache({ store })`，详见[缓存配置](/guide/custom-config#cache)。
+- `resolveClashProvider(name, filter?)` 返回 Clash 节点对象数组 `proxies` 和可选的用量信息 `subscriptionUserInfo`。可按来源分别调用，保留各自的注册名。
 - `exportProviders(names, format, filter?)` 按顺序合并多个来源，返回指定格式的文本 `body` 和第一个来源的用量信息。例如 `await runtime.exportProviders(['demo'], 'surge')`。
-- 两个方法都支持过滤器名称或过滤器函数，复用注入的 Provider 缓存。它们不会获取远程规则片段或缓存最终配置。
+
+已有 `createNodeSurgioRuntime` 或 `createSurgioRuntime` 实例时，可直接调用这两个方法。它们支持过滤器名称或过滤器函数，复用 Provider 缓存，跳过远程规则片段和最终配置缓存。
 
 节点对象和导出文本可能含有连接凭据，请避免记录到日志或通过未鉴权的接口返回。
 

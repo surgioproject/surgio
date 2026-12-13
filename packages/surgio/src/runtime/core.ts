@@ -1,6 +1,7 @@
 import { logger as defaultLogger } from '@surgio/logger'
 
 import { createProvider } from '../provider/create-provider.js'
+import { getClashNodes } from '../utils/clash.js'
 import { ArtifactValidator } from '../validators/index.js'
 
 import {
@@ -30,6 +31,7 @@ import type {
 } from '../types.js'
 import type { CacheKeyScope } from './cache-key.js'
 import type {
+  ProviderRuntime,
   RenderArtifactOptions,
   RenderProvidersOptions,
   RuntimeOptions,
@@ -189,7 +191,28 @@ export const createProviderCore = (
     }
   }
 
+  const providerMethods: ProviderRuntime = {
+    async resolveClashProvider(provider, filter) {
+      const { nodeList, selectedFilter, subscriptionUserInfo } =
+        await resolveProviders({ provider }, { filter })
+      return {
+        proxies: getClashNodes(nodeList, selectedFilter, { logger }),
+        subscriptionUserInfo,
+      }
+    },
+    async exportProviders([provider, ...combineProviders], format, filter) {
+      if (!provider) throw new Error('至少需要一个 Provider')
+      const { nodeList, selectedFilter, subscriptionUserInfo } =
+        await resolveProviders({ provider, combineProviders }, { filter })
+      return {
+        body: formatProviderNodes(format, nodeList, selectedFilter, { logger }),
+        subscriptionUserInfo,
+      }
+    },
+  }
+
   return {
+    providerMethods,
     getProvider,
     requireProvider,
     resolveProviders,
@@ -201,10 +224,11 @@ export const createProviderCore = (
 export const createRuntimeCore = (
   platform: RuntimePlatform,
   options: RuntimeOptions,
-): SurgioRuntime => {
+): SurgioRuntime & ProviderRuntime => {
   const { config, renderer } = platform
   const { cache, network = {} } = options
   const {
+    providerMethods,
     getProvider,
     requireProvider,
     resolveProviders,
@@ -296,6 +320,7 @@ export const createRuntimeCore = (
   }
 
   return {
+    ...providerMethods,
     renderArtifact(name, renderOptions) {
       return render(getArtifact(name), renderOptions)
     },

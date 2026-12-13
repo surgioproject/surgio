@@ -8,7 +8,7 @@ import {
   defineCustomProvider,
   NodeTypeEnum,
 } from '../../../build/project/index.js'
-import { createProviderRuntime } from '../../../build/worker/providers.js'
+import { createProviderRuntime } from '../../../build/runtime/providers.js'
 
 describe('Surgio Worker fixture', () => {
   test('resolves custom provider nodes directly in workerd', async () => {

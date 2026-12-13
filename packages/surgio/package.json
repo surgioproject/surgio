@@ -50,6 +50,10 @@
       "types": "./build/runtime/index.d.ts",
       "default": "./build/runtime/index.js"
     },
+    "./runtime/providers": {
+      "types": "./build/runtime/providers.d.ts",
+      "default": "./build/runtime/providers.js"
+    },
     "./runtime/node": {
       "types": "./build/runtime/node.d.ts",
       "module-sync": "./build/runtime/node.js",
@@ -83,10 +87,6 @@
     "./worker": {
       "types": "./build/worker/index.d.ts",
       "default": "./build/worker/index.js"
-    },
-    "./worker/providers": {
-      "types": "./build/worker/providers.d.ts",
-      "default": "./build/worker/providers.js"
     },
     "./worker/config": {
       "types": "./build/worker/config.d.ts",

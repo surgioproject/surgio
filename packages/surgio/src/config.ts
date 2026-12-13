@@ -5,26 +5,11 @@ import _ from 'lodash'
 import { normalizeCommonConfig } from './config-normalize.js'
 import { CommandConfig, CommandConfigBeforeNormalize } from './types.js'
 import { SurgioConfigValidator } from './validators/index.js'
-import { addFlagMap } from './utils/flag.js'
+import { registerFlags } from './utils/flag.js'
 import { ensureConfigFolder } from './utils/index.js'
 import { loadModuleSync } from './utils/module-loader.js'
 
 let finalConfig: CommandConfig | null = null
-
-const applyConfigSideEffects = (userConfig: CommandConfigBeforeNormalize) => {
-  if (userConfig.flags) {
-    Object.keys(userConfig.flags).forEach((emoji) => {
-      const names = userConfig.flags?.[emoji]
-      if (typeof names === 'string') {
-        addFlagMap(names, emoji)
-      } else if (_.isRegExp(names)) {
-        addFlagMap(names, emoji)
-      } else {
-        names?.forEach((name) => addFlagMap(name, emoji))
-      }
-    })
-  }
-}
 
 export const loadConfig = (
   cwd: string,
@@ -41,7 +26,7 @@ export const loadConfig = (
     _.cloneDeep(loadModuleSync<Partial<CommandConfig>>(absPath)),
   )
 
-  applyConfigSideEffects(userConfig)
+  registerFlags(userConfig.flags)
 
   if (override) {
     return {
@@ -66,7 +51,7 @@ export const getConfig = () => {
 
 export const setLoadedConfig = (config: CommandConfig): CommandConfig => {
   finalConfig = config
-  applyConfigSideEffects(config)
+  registerFlags(config.flags)
   return config
 }
 

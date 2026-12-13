@@ -1,9 +1,12 @@
 import { createRuntimeCore } from '../runtime/core.js'
 import { addProxyToRuleSet } from '../runtime/ruleset.js'
+import { registerFlags } from '../utils/flag.js'
 
-import { initializeWorkerConfig } from './normalize-config.js'
+import { normalizeWorkerConfig } from './normalize-config.js'
 import { createPrecompiledRenderer } from './template-engine.js'
 
+import type { ProviderRuntime } from '../runtime/public.js'
+import type { CommandConfigBeforeNormalize } from '../types.js'
 import type {
   SurgioRuntime,
   WorkerManifest,
@@ -13,8 +16,13 @@ import type {
 export const createSurgioRuntime = (
   manifest: WorkerManifest,
   options: WorkerRuntimeOptions,
-): SurgioRuntime => {
-  const config = initializeWorkerConfig(manifest.config, options)
+): SurgioRuntime & ProviderRuntime => {
+  if (!options?.cache) throw new Error('Worker runtime 必须注入 cache')
+
+  const config = normalizeWorkerConfig(
+    manifest.config as CommandConfigBeforeNormalize,
+  )
+  registerFlags(config.flags)
 
   return createRuntimeCore(
     {
