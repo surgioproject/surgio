@@ -4,7 +4,7 @@ import YAML from 'yaml'
 
 import { TtlCache } from '../cache/core.js'
 import { normalizeProjectConfig } from '../config.js'
-import { defineCustomProvider } from '../project/authoring.js'
+import { defineCustomProvider, utils } from '../project/authoring.js'
 import { defineSurgioProject } from '../project/core.js'
 import { projectToRuntimeProjection } from '../project/internal.js'
 import { loadSurgioProject } from '../project/node.js'
@@ -44,9 +44,11 @@ describe('Provider runtime', () => {
     async (kind) => {
       const url = 'https://provider.example/demo'
       const fetchMock = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
-        expect(new Request(input).url).toBe(url)
+        const request = new Request(input)
+        expect(request.url).toBe(url)
+        const name = request.headers.get('x-region') ?? 'Demo'
         return new Response(
-          'proxies:\n  - {name: Demo, type: ss, server: example.org, port: 443, cipher: aes-128-gcm, password: "0001"}',
+          `proxies:\n  - {name: ${name}, type: ss, server: example.org, port: 443, cipher: aes-128-gcm, password: "0001"}`,
           {
             headers: {
               'subscription-userinfo':
@@ -58,6 +60,10 @@ describe('Provider runtime', () => {
       const project = defineSurgioProject({
         artifacts: [],
         templateDir: './unused',
+        gateway: {
+          passRequestUserAgent: true,
+          passRequestHeaders: ['x-region'],
+        },
         remoteSnippets: [{ name: 'unused', url: 'https://rules.example/list' }],
         providers: {
           demo: {
@@ -138,8 +144,74 @@ describe('Provider runtime', () => {
         runtime.resolveProvider('demo', 'missing'),
       ).rejects.toMatchObject({ name: 'UnknownFilterError' })
       expect(fetchMock).toHaveBeenCalledTimes(1)
+
+      const request = {
+        filter: 'mine',
+        getNodeListParams: {
+          requestUserAgent: 'Example/1',
+          requestHeaders: { 'X-Region': 'West', 'x-ignored': 'unused' },
+        },
+      }
+      const scoped = await runtime.resolveProvider('demo', request)
+      expect(scoped.nodes[0].nodeName).toBe('US West')
+      const sent = new Request(fetchMock.mock.calls[1][0]).headers
+      expect(sent.get('user-agent')).toContain('Example/1')
+      expect(sent.has('x-ignored')).toBe(false)
+      const cached = await runtime.exportProviders(['demo'], 'surge', request)
+      expect(cached.body).toContain('US West = ss')
+      expect((await runtime.resolveProvider('demo')).nodes[0].nodeName).toBe(
+        'US Demo',
+      )
+      expect(fetchMock).toHaveBeenCalledTimes(2)
     },
   )
+
+  test('passes per-call parameters to nodes and usage without changing project defaults', async () => {
+    const runtime = createProviderRuntime(
+      {
+        artifacts: [],
+        customParams: { region: 'default', total: 1 },
+        providers: {
+          demo: defineCustomProvider({
+            nodeList: async ({ region }) => [
+              {
+                type: NodeTypeEnum.Shadowsocks,
+                nodeName: String(region),
+                hostname: 'example.org',
+                port: 443,
+                method: 'aes-128-gcm',
+                password: 'demo',
+              },
+            ],
+            getSubscriptionUserInfo: async (params) => ({
+              upload: 0,
+              download: 0,
+              expire: 0,
+              total: Number(params?.total),
+            }),
+          }),
+        },
+      },
+      { cache: new TtlCache({ store: new MemoryStore() }) },
+    )
+    const [a, b] = await Promise.all([
+      runtime.resolveProvider('demo', { getNodeListParams: { region: 'one' } }),
+      runtime.exportProviders(['demo'], 'surge', {
+        filter: (node) => node.nodeName === 'two',
+        getNodeListParams: { region: 'two', total: 2 },
+      }),
+    ])
+    expect(a.nodes[0].nodeName).toBe('one')
+    expect(a.subscriptionUserInfo?.total).toBe(1)
+    expect(b.body).toContain('two = ss')
+    expect(b.subscriptionUserInfo?.total).toBe(2)
+    const defaults = await runtime.resolveProvider(
+      'demo',
+      utils.useSortedKeywords(['default']),
+    )
+    expect(defaults.nodes[0].nodeName).toBe('default')
+    expect(defaults.subscriptionUserInfo?.total).toBe(1)
+  })
 
   test('converting the same nodes does not re-run the provider or its filter', async () => {
     const nodeList = vi.fn(async () => [

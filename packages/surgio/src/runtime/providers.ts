@@ -12,9 +12,11 @@ import type { RuntimeConfig } from './core.js'
 
 export { createHttpClient } from './http-client.js'
 export type {
+  ProviderExport,
   ProviderFormat,
   ProviderNode,
   ProviderOutputs,
+  ProviderRequestOptions,
   ProviderRuntime,
   ResolvedProvider,
   RuntimeOptions,

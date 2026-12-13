@@ -17,10 +17,10 @@ describe('Surgio Worker fixture', () => {
         artifacts: [],
         providers: {
           demo: defineCustomProvider({
-            nodeList: [
+            nodeList: async ({ label }) => [
               {
                 type: NodeTypeEnum.Shadowsocks,
-                nodeName: 'Demo',
+                nodeName: String(label),
                 hostname: 'example.org',
                 port: 443,
                 method: 'aes-128-gcm',
@@ -32,7 +32,9 @@ describe('Surgio Worker fixture', () => {
       },
       { cache: new TtlCache() },
     )
-    const { nodes } = await runtime.resolveProvider('demo')
+    const { nodes } = await runtime.resolveProvider('demo', {
+      getNodeListParams: { label: 'Demo' },
+    })
     expect(runtime.convert(nodes, 'singbox').outbounds).toMatchObject([
       { tag: 'Demo' },
     ])

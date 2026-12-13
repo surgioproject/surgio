@@ -1,5 +1,6 @@
 import type { Logger } from '@surgio/logger'
 import type { TtlCache } from '../cache/core.js'
+import type { GetNodeListParams } from '../provider/types.js'
 import type {
   ArtifactConfig,
   NodeFilterType,
@@ -69,8 +70,23 @@ export interface ProviderSummary {
   readonly supportGetSubscriptionUserInfo: boolean
 }
 
+export interface ProviderRequestOptions {
+  readonly filter?: RenderArtifactOptions['filter']
+  /** Merged over project customParams for this request only. */
+  readonly getNodeListParams?: Readonly<GetNodeListParams>
+}
+
+export interface ProviderExport {
+  readonly body: string
+  readonly subscriptionUserInfo?: SubscriptionUserinfo
+}
+
 export interface ProviderRuntime {
   /** Filter while provider identity is available, then detach the provider instance. */
+  resolveProvider(
+    provider: string,
+    options?: ProviderRequestOptions,
+  ): Promise<ResolvedProvider>
   resolveProvider(
     provider: string,
     filter?: RenderArtifactOptions['filter'],
@@ -86,11 +102,13 @@ export interface ProviderRuntime {
   exportProviders(
     providers: readonly string[],
     format: ProviderFormat,
+    options?: ProviderRequestOptions,
+  ): Promise<ProviderExport>
+  exportProviders(
+    providers: readonly string[],
+    format: ProviderFormat,
     filter?: RenderArtifactOptions['filter'],
-  ): Promise<{
-    readonly body: string
-    readonly subscriptionUserInfo?: SubscriptionUserinfo
-  }>
+  ): Promise<ProviderExport>
 }
 
 export interface SurgioRuntime {

@@ -35,6 +35,7 @@ import type {
 } from '../types.js'
 import type { CacheKeyScope } from './cache-key.js'
 import type {
+  ProviderRequestOptions,
   ProviderRuntime,
   RenderArtifactOptions,
   RenderProvidersOptions,
@@ -78,6 +79,14 @@ type ProviderSelection = Pick<
   | 'customFilters'
   | 'subscriptionUserInfoProvider'
 >
+
+// Sorted filters are objects too. Keep their filter method bound to the filter.
+const providerOptions = (
+  input: ProviderRequestOptions | RenderArtifactOptions['filter'] = {},
+): ProviderRequestOptions =>
+  typeof input === 'object' && !('supportSort' in input)
+    ? input
+    : { filter: input }
 
 /** Shared by the full runtime and consumers that only need provider data. */
 export const createProviderCore = (
@@ -196,9 +205,9 @@ export const createProviderCore = (
   }
 
   const providerMethods: ProviderRuntime = {
-    async resolveProvider(provider, filter) {
+    async resolveProvider(provider, request) {
       const { nodeList, selectedFilter, subscriptionUserInfo } =
-        await resolveProviders({ provider }, { filter })
+        await resolveProviders({ provider }, providerOptions(request))
       const nodes = applyFilter(nodeList, selectedFilter).map(
         ({ provider: _provider, ...node }) => node,
       )
@@ -206,10 +215,13 @@ export const createProviderCore = (
     },
     convert: (nodes, format) => convertProviderNodes(nodes, format, { logger }),
     serialize: serializeProviderOutput,
-    async exportProviders([provider, ...combineProviders], format, filter) {
+    async exportProviders([provider, ...combineProviders], format, request) {
       if (!provider) throw new Error('至少需要一个 Provider')
       const { nodeList, selectedFilter, subscriptionUserInfo } =
-        await resolveProviders({ provider, combineProviders }, { filter })
+        await resolveProviders(
+          { provider, combineProviders },
+          providerOptions(request),
+        )
       return {
         body: formatProviderNodes(format, nodeList, selectedFilter, { logger }),
         subscriptionUserInfo,

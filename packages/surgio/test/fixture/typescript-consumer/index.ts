@@ -12,7 +12,10 @@ import {
   type CloudflareKvNamespace,
 } from 'surgio/cache/cloudflare'
 import { createSurgioRuntime, type WorkerManifest } from 'surgio/worker'
-import { createProviderRuntime } from 'surgio/runtime/providers'
+import {
+  createProviderRuntime,
+  type ProviderRequestOptions,
+} from 'surgio/runtime/providers'
 import { buildWorkerManifest } from 'surgio/worker/build'
 import {
   defineSurgioProject,
@@ -147,7 +150,23 @@ void manifest
 
 async function consumeProvider(cache: TtlCache) {
   const runtime = createProviderRuntime(workerProject, { cache })
-  const { nodes } = await runtime.resolveProvider('demo')
+  const options = {
+    filter: (node) => node.nodeName.includes('demo'),
+    getNodeListParams: {
+      requestUserAgent: 'demo',
+      requestHeaders: { 'x-region': 'eu' },
+      region: 'eu',
+    },
+  } satisfies ProviderRequestOptions
+  const { nodes } = await runtime.resolveProvider('demo', options)
+  await runtime.exportProviders(['demo'], 'surge', {
+    filter: (node) => node.nodeName !== '',
+    getNodeListParams: { page: 1 },
+  })
+  await runtime.resolveProvider('demo', utils.useSortedKeywords(['demo']))
+  const invalidOptions = { getNodeListParams: { requestUserAgent: 1 } }
+  // @ts-expect-error requestUserAgent must be a string
+  await runtime.resolveProvider('demo', invalidOptions)
   const first = nodes[0]
   if (first?.type === NodeTypeEnum.Shadowsocks) {
     const method: string = first.method
