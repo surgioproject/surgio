@@ -117,6 +117,7 @@ test('published ESM entrypoints can be required from CommonJS', () => {
     'surgio/worker',
     'surgio/worker/build',
     'surgio/worker/config',
+    'surgio/worker/providers',
     'surgio/build/provider/index',
   ]
 

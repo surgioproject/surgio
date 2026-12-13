@@ -25,9 +25,7 @@ import type {
 import type {
   ArtifactConfig,
   CommandConfigAfterNormalize,
-  NodeFilterType,
   RemoteSnippet,
-  SortedNodeFilterType,
   SubscriptionUserinfo,
 } from '../types.js'
 import type { CacheKeyScope } from './cache-key.js'
@@ -66,11 +64,24 @@ interface RenderData {
   >
 }
 
-export const createRuntimeCore = (
-  platform: RuntimePlatform,
+type ProviderSelection = Pick<
+  ArtifactConfig,
+  | 'provider'
+  | 'combineProviders'
+  | 'customParams'
+  | 'customFilters'
+  | 'subscriptionUserInfoProvider'
+>
+
+/** Shared by the full runtime and consumers that only need provider data. */
+export const createProviderCore = (
+  platform: Pick<
+    RuntimePlatform,
+    'config' | 'version' | 'getProviderDefinition'
+  >,
   options: RuntimeOptions,
-): SurgioRuntime => {
-  const { config, renderer } = platform
+) => {
+  const { config } = platform
   const { cache } = options
   const logger = options.logger ?? defaultLogger
   const network = options.network ?? {}
@@ -87,12 +98,6 @@ export const createRuntimeCore = (
     logger,
     providerCacheTtl: network.providerCacheTtl ?? 10 * 60_000,
     version: platform.version,
-  }
-
-  const getArtifact = (name: string): ArtifactConfig => {
-    const artifact = config.artifacts.find((item) => item.name === name)
-    if (!artifact) throw new Error(`Artifact ${name} 不存在`)
-    return artifact
   }
 
   const getProvider = async (
@@ -113,7 +118,7 @@ export const createRuntimeCore = (
   }
 
   const loadProviders = (
-    artifact: ArtifactConfig,
+    artifact: ProviderSelection,
     renderOptions: RenderArtifactOptions,
   ): Promise<PreparedProvider[]> =>
     mapConcurrent(
@@ -138,10 +143,10 @@ export const createRuntimeCore = (
         ),
     )
 
-  const renderFresh = async (
-    artifact: ArtifactConfig,
+  const resolveProviders = async (
+    artifact: ProviderSelection,
     renderOptions: RenderArtifactOptions,
-  ): Promise<RenderData> => {
+  ) => {
     const providerResults = await loadProviders(artifact, renderOptions)
     const nodeList = providerResults.flatMap((result) => result.nodeList)
     const mainProvider = providerResults.find(
@@ -174,11 +179,64 @@ export const createRuntimeCore = (
           })
         : renderOptions.filter
 
+    return {
+      nodeList,
+      mainProvider,
+      customFilters,
+      selectedFilter,
+      subscriptionUserInfo,
+      subscriptionUserInfoMap,
+    }
+  }
+
+  return {
+    getProvider,
+    requireProvider,
+    resolveProviders,
+    providerRuntime,
+    concurrency,
+  }
+}
+
+export const createRuntimeCore = (
+  platform: RuntimePlatform,
+  options: RuntimeOptions,
+): SurgioRuntime => {
+  const { config, renderer } = platform
+  const { cache, network = {} } = options
+  const {
+    getProvider,
+    requireProvider,
+    resolveProviders,
+    providerRuntime,
+    concurrency,
+  } = createProviderCore(platform, options)
+  const { logger } = providerRuntime
+
+  const getArtifact = (name: string): ArtifactConfig => {
+    const artifact = config.artifacts.find((item) => item.name === name)
+    if (!artifact) throw new Error(`Artifact ${name} 不存在`)
+    return artifact
+  }
+
+  const renderFresh = async (
+    artifact: ArtifactConfig,
+    renderOptions: RenderArtifactOptions,
+  ): Promise<RenderData> => {
+    const {
+      nodeList,
+      mainProvider,
+      customFilters,
+      selectedFilter,
+      subscriptionUserInfo,
+      subscriptionUserInfoMap,
+    } = await resolveProviders(artifact, renderOptions)
+
     if (renderOptions.format) {
       const body = formatProviderNodes(
         renderOptions.format,
         nodeList,
-        selectedFilter as NodeFilterType | SortedNodeFilterType | undefined,
+        selectedFilter,
         { logger },
       )
       return { body, subscriptionUserInfo, subscriptionUserInfoMap }

@@ -1,11 +1,9 @@
 import { createRuntimeCore } from '../runtime/core.js'
 import { addProxyToRuleSet } from '../runtime/ruleset.js'
-import { addFlagMap } from '../utils/flag.js'
 
-import { normalizeWorkerConfig } from './normalize-config.js'
+import { initializeWorkerConfig } from './normalize-config.js'
 import { createPrecompiledRenderer } from './template-engine.js'
 
-import type { CommandConfigBeforeNormalize } from '../types.js'
 import type {
   SurgioRuntime,
   WorkerManifest,
@@ -16,16 +14,7 @@ export const createSurgioRuntime = (
   manifest: WorkerManifest,
   options: WorkerRuntimeOptions,
 ): SurgioRuntime => {
-  if (!options?.cache) throw new Error('Worker runtime 必须注入 cache')
-
-  const config = normalizeWorkerConfig(
-    manifest.config as CommandConfigBeforeNormalize,
-  )
-  for (const [emoji, names] of Object.entries(config.flags ?? {})) {
-    for (const name of Array.isArray(names) ? names : [names]) {
-      addFlagMap(name, emoji)
-    }
-  }
+  const config = initializeWorkerConfig(manifest.config, options)
 
   return createRuntimeCore(
     {
