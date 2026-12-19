@@ -3,7 +3,11 @@ import { expect, test, vi } from 'vitest'
 
 import { NodeTypeEnum } from '../types.js'
 
-import { formatProviderNodes } from './format.js'
+import {
+  convertProviderNodes,
+  formatProviderNodes,
+  serializeProviderOutput,
+} from './format.js'
 
 test('rejects the removed Shadowsocks JSON output format', () => {
   expect(() => formatProviderNodes('shadowsocks-json' as never, [])).toThrow(
@@ -41,8 +45,8 @@ test('passes the runtime logger to the v2rayN formatter', () => {
 })
 
 test('places WireGuard nodes in sing-box endpoints', () => {
-  const output = JSON.parse(
-    formatProviderNodes('singbox', [
+  const output = convertProviderNodes(
+    [
       {
         type: NodeTypeEnum.Wireguard,
         nodeName: 'wireguard',
@@ -55,8 +59,11 @@ test('places WireGuard nodes in sing-box endpoints', () => {
           },
         ],
       },
-    ]),
+    ],
+    'singbox',
+    {},
   )
+  expect(JSON.parse(serializeProviderOutput(output, 'singbox'))).toEqual(output)
 
   expect(output.outbounds).toEqual([])
   expect(output.endpoints).toEqual([
@@ -293,4 +300,40 @@ test('Surfboard provider keeps reporting Tailscale as unsupported', () => {
   expect(warn).toHaveBeenCalledWith(
     'Surfboard 不支持 tailscale，节点 tailnet 会被省略',
   )
+})
+
+test('Shadowsocks exports apply the filter instead of passing it as a group name', () => {
+  const shared = {
+    hostname: 'example.org',
+    port: 443,
+    password: 'demo',
+    method: 'aes-128-gcm',
+  }
+  const nodes = [
+    { ...shared, type: NodeTypeEnum.Shadowsocks as const, nodeName: 'ss' },
+    {
+      ...shared,
+      type: NodeTypeEnum.Shadowsocksr as const,
+      nodeName: 'ssr',
+      protocol: 'origin',
+      protoparam: '',
+      obfs: 'plain',
+      obfsparam: '',
+    },
+  ]
+  for (const format of ['shadowsocks', 'shadowsocksr'] as const) {
+    const complete = formatProviderNodes(format, nodes)
+    expect(complete).toMatch(/^ssr?:\/\//)
+    expect(formatProviderNodes(format, nodes, () => true)).toBe(complete)
+    expect(formatProviderNodes(format, nodes, () => false)).toBe('')
+  }
+})
+
+test('rejects prototype keys as provider formats', () => {
+  expect(() => convertProviderNodes([], 'toString' as never, {})).toThrow(
+    'Unsupported provider format: toString',
+  )
+  expect(() =>
+    serializeProviderOutput('' as never, 'toString' as never),
+  ).toThrow('Unsupported provider format: toString')
 })

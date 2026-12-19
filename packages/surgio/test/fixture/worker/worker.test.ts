@@ -3,7 +3,47 @@
 import { SELF } from 'cloudflare:test'
 import { describe, expect, test } from 'vitest'
 
+import { TtlCache } from '../../../build/cache/core.js'
+import {
+  defineCustomProvider,
+  NodeTypeEnum,
+} from '../../../build/project/index.js'
+import { createProviderRuntime } from '../../../build/runtime/providers.js'
+
 describe('Surgio Worker fixture', () => {
+  test('resolves custom provider nodes directly in workerd', async () => {
+    const runtime = createProviderRuntime(
+      {
+        artifacts: [],
+        providers: {
+          demo: defineCustomProvider({
+            nodeList: async ({ label }) => [
+              {
+                type: NodeTypeEnum.Shadowsocks,
+                nodeName: String(label),
+                hostname: 'example.org',
+                port: 443,
+                method: 'aes-128-gcm',
+                password: 'demo',
+              },
+            ],
+          }),
+        },
+      },
+      { cache: new TtlCache() },
+    )
+    const { nodes } = await runtime.resolveProvider('demo', {
+      getNodeListParams: { label: 'Demo' },
+    })
+    expect(runtime.convert(nodes, 'singbox').outbounds).toMatchObject([
+      { tag: 'Demo' },
+    ])
+    expect(runtime.convert(nodes, 'surge')).toContain('Demo = ss')
+    expect(runtime.convert(nodes, 'clash')).toMatchObject([
+      { name: 'Demo', type: 'ss', server: 'example.org' },
+    ])
+  })
+
   test('reads a Worker text binding through env()', async () => {
     const response = await SELF.fetch('https://example.com/environment')
     expect(await response.text()).toBe('worker-value')

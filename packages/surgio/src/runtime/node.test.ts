@@ -1,17 +1,23 @@
 import path from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
+import YAML from 'yaml'
 
 import { TtlCache } from '../cache/core.js'
 import { normalizeProjectConfig } from '../config.js'
-import { defineCustomProvider } from '../project/authoring.js'
+import { defineCustomProvider, utils } from '../project/authoring.js'
+import { defineSurgioProject } from '../project/core.js'
+import { projectToRuntimeProjection } from '../project/internal.js'
 import { loadSurgioProject } from '../project/node.js'
 import { NodeTypeEnum, SupportProviderEnum } from '../types.js'
 import { createSurgioRuntime } from '../worker/runtime.js'
+import { prependFlag } from '../utils/flag.js'
 
 import { createNodeSurgioRuntime } from './node.js'
+import { createProviderRuntime } from './providers.js'
 import * as interpreter from './snippet-interpreter.js'
 
 import type { KvStore } from '../cache/types.js'
+import type { ProviderFormat } from './public.js'
 
 const fixture = path.resolve(import.meta.dirname, '../../test/fixture/plain')
 
@@ -32,6 +38,368 @@ class MemoryStore implements KvStore {
   }
   async close() {}
 }
+
+describe('Provider runtime', () => {
+  test.each(['standalone', 'node', 'worker'])(
+    '%s resolves once for multiple formats without fetching rule snippets',
+    async (kind) => {
+      const url = 'https://provider.example/demo'
+      const fetchMock = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+        const request = new Request(input)
+        expect(request.url).toBe(url)
+        const name = request.headers.get('x-region') ?? 'Demo'
+        return new Response(
+          `proxies:\n  - {name: ${name}, type: ss, server: example.org, port: 443, cipher: aes-128-gcm, password: "0001"}`,
+          {
+            headers: {
+              'subscription-userinfo':
+                'upload=1; download=2; total=100; expire=2000000000',
+            },
+          },
+        )
+      })
+      const project = defineSurgioProject({
+        artifacts: [],
+        templateDir: './unused',
+        gateway: {
+          passRequestUserAgent: true,
+          passRequestHeaders: ['x-region'],
+        },
+        remoteSnippets: [{ name: 'unused', url: 'https://rules.example/list' }],
+        providers: {
+          demo: {
+            type: SupportProviderEnum.Clash,
+            url,
+            renameNode: (name) => 'US ' + name,
+          },
+        },
+        customFilters: { mine: (node) => node.provider?.name === 'demo' },
+      })
+      const options = {
+        cache: new TtlCache({ store: new MemoryStore() }),
+        fetch: fetchMock,
+      }
+      const { config, providers } = projectToRuntimeProjection(project)
+      const runtime =
+        kind === 'standalone'
+          ? createProviderRuntime(project, options)
+          : kind === 'node'
+            ? createNodeSurgioRuntime(
+                {
+                  source: 'project',
+                  cwd: fixture,
+                  providers,
+                  config: normalizeProjectConfig(fixture, config),
+                },
+                options,
+              )
+            : createSurgioRuntime(
+                {
+                  surgioVersion: 'test',
+                  config,
+                  providers,
+                  templates: {},
+                  rawTemplates: {},
+                  jsonTemplates: {},
+                  artifactTemplates: {},
+                },
+                options,
+              )
+      const result = await runtime.resolveProvider('demo', 'customFilters.mine')
+      expect(result.name).toBe('demo')
+      expect(result.nodes).toMatchObject([
+        {
+          nodeName: 'US Demo',
+          type: NodeTypeEnum.Shadowsocks,
+          password: '0001',
+        },
+      ])
+      expect(result.nodes[0]).not.toHaveProperty('provider')
+      expect(JSON.stringify(result)).not.toContain(url)
+      const proxies = runtime.convert(result.nodes, 'clash')
+      expect(proxies).toMatchObject([
+        { name: 'US Demo', type: 'ss', password: '0001' },
+      ])
+      expect(runtime.convert(result.nodes, 'singbox')).toMatchObject({
+        outbounds: [{ tag: 'US Demo', type: 'shadowsocks' }],
+        endpoints: [],
+      })
+      expect(runtime.convert(result.nodes, 'egern')).toMatchObject([
+        { shadowsocks: { name: 'US Demo' } },
+      ])
+      expect(runtime.convert(result.nodes, 'surge')).toContain('US Demo = ss')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(result.subscriptionUserInfo).toEqual({
+        upload: 1,
+        download: 2,
+        total: 100,
+        expire: 2000000000,
+      })
+      const exported = await runtime.exportProviders(['demo'], 'clash', 'mine')
+      expect(YAML.parse(exported.body)).toEqual({ proxies })
+      expect(exported.subscriptionUserInfo).toEqual(result.subscriptionUserInfo)
+      const excluded = await runtime.resolveProvider('demo', 'trojanFilter')
+      expect(excluded.nodes).toEqual([])
+      expect(excluded.subscriptionUserInfo).toEqual(result.subscriptionUserInfo)
+      await expect(
+        runtime.resolveProvider('demo', 'missing'),
+      ).rejects.toMatchObject({ name: 'UnknownFilterError' })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+
+      const request = {
+        filter: 'mine',
+        getNodeListParams: {
+          requestUserAgent: 'Example/1',
+          requestHeaders: { 'X-Region': 'West', 'x-ignored': 'unused' },
+        },
+      }
+      const scoped = await runtime.resolveProvider('demo', request)
+      expect(scoped.nodes[0].nodeName).toBe('US West')
+      const sent = new Request(fetchMock.mock.calls[1][0]).headers
+      expect(sent.get('user-agent')).toContain('Example/1')
+      expect(sent.has('x-ignored')).toBe(false)
+      const cached = await runtime.exportProviders(['demo'], 'surge', request)
+      expect(cached.body).toContain('US West = ss')
+      expect((await runtime.resolveProvider('demo')).nodes[0].nodeName).toBe(
+        'US Demo',
+      )
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  test('passes per-call parameters to nodes and usage without changing project defaults', async () => {
+    const runtime = createProviderRuntime(
+      {
+        artifacts: [],
+        customParams: { region: 'default', total: 1 },
+        providers: {
+          demo: defineCustomProvider({
+            nodeList: async ({ region }) => [
+              {
+                type: NodeTypeEnum.Shadowsocks,
+                nodeName: String(region),
+                hostname: 'example.org',
+                port: 443,
+                method: 'aes-128-gcm',
+                password: 'demo',
+              },
+            ],
+            getSubscriptionUserInfo: async (params) => ({
+              upload: 0,
+              download: 0,
+              expire: 0,
+              total: Number(params?.total),
+            }),
+          }),
+        },
+      },
+      { cache: new TtlCache({ store: new MemoryStore() }) },
+    )
+    const [a, b] = await Promise.all([
+      runtime.resolveProvider('demo', { getNodeListParams: { region: 'one' } }),
+      runtime.exportProviders(['demo'], 'surge', {
+        filter: (node) => node.nodeName === 'two',
+        getNodeListParams: { region: 'two', total: 2 },
+      }),
+    ])
+    expect(a.nodes[0].nodeName).toBe('one')
+    expect(a.subscriptionUserInfo?.total).toBe(1)
+    expect(b.body).toContain('two = ss')
+    expect(b.subscriptionUserInfo?.total).toBe(2)
+    const defaults = await runtime.resolveProvider(
+      'demo',
+      utils.useSortedKeywords(['default']),
+    )
+    expect(defaults.nodes[0].nodeName).toBe('default')
+    expect(defaults.subscriptionUserInfo?.total).toBe(1)
+  })
+
+  test('converting the same nodes does not re-run the provider or its filter', async () => {
+    const nodeList = vi.fn(async () => [
+      {
+        type: NodeTypeEnum.Shadowsocks as const,
+        nodeName: 'demo',
+        hostname: 'example.org',
+        port: 443,
+        method: 'aes-128-gcm' as const,
+        password: 'demo',
+      },
+    ])
+    const filter = vi.fn(() => true)
+    const runtime = createProviderRuntime(
+      {
+        artifacts: [],
+        providers: { demo: defineCustomProvider({ nodeList }) },
+      },
+      { cache: new TtlCache({ store: new MemoryStore() }) },
+    )
+    const { nodes } = await runtime.resolveProvider('demo', filter)
+    const formats: ProviderFormat[] = [
+      'clash',
+      'clash-provider',
+      'egern',
+      'singbox',
+      'surge',
+      'surfboard',
+      'quantumultx',
+      'loon',
+      'shadowsocks',
+      'shadowsocksr',
+      'v2rayn',
+    ]
+    const outputs = formats.map((format) =>
+      runtime.serialize(runtime.convert(nodes, format), format),
+    )
+    expect(nodeList).toHaveBeenCalledOnce()
+    expect(filter).toHaveBeenCalledOnce()
+    for (const [index, format] of formats.entries()) {
+      expect(outputs[index]).toBe(
+        (await runtime.exportProviders(['demo'], format)).body,
+      )
+    }
+  })
+
+  test('exports in caller order with usage from the first provider', async () => {
+    const provider = (name: string, total: number) => ({
+      type: SupportProviderEnum.Custom as const,
+      nodeList: [
+        {
+          type: NodeTypeEnum.Shadowsocks as const,
+          nodeName: name,
+          hostname: 'example.org',
+          port: 443,
+          method: 'aes-128-gcm' as const,
+          password: 'demo',
+        },
+      ],
+      getSubscriptionUserInfo: async () => ({
+        upload: 0,
+        download: 0,
+        total,
+        expire: 2000000000,
+      }),
+    })
+    const runtime = createProviderRuntime(
+      {
+        artifacts: [],
+        providers: { one: provider('one', 1), two: provider('two', 2) },
+      },
+      { cache: new TtlCache({ store: new MemoryStore() }) },
+    )
+    const result = await runtime.exportProviders(['two', 'one'], 'surge')
+    expect(result.body).toMatch(/^two = [^\n]+\none = /)
+    expect(result.subscriptionUserInfo?.total).toBe(2)
+    await expect(runtime.exportProviders([], 'clash')).rejects.toThrow(
+      '至少需要一个 Provider',
+    )
+    await expect(runtime.resolveProvider('missing')).rejects.toThrow('missing')
+  })
+
+  test('validates project, providers and cache upfront', () => {
+    const cache = new TtlCache({ store: new MemoryStore() })
+    expect(() =>
+      createProviderRuntime({ artifacts: [], providers: {} }, {} as never),
+    ).toThrow('Provider runtime 必须注入 cache')
+    expect(() => createProviderRuntime(null as never, { cache })).toThrow(
+      TypeError,
+    )
+    expect(() => createProviderRuntime([] as never, { cache })).toThrow(
+      TypeError,
+    )
+    expect(() =>
+      createProviderRuntime({ artifacts: [] } as never, { cache }),
+    ).toThrow(TypeError)
+    expect(() =>
+      createProviderRuntime({ artifacts: [], providers: null } as never, {
+        cache,
+      }),
+    ).toThrow(TypeError)
+    expect(() =>
+      createProviderRuntime({ artifacts: [], providers: [] } as never, {
+        cache,
+      }),
+    ).toThrow(TypeError)
+  })
+
+  test('handles null and array inputs in resolveProvider and fails fast on invalid formats', async () => {
+    const nodeList = vi.fn(async () => [
+      {
+        type: NodeTypeEnum.Shadowsocks as const,
+        nodeName: 'demo',
+        hostname: 'example.org',
+        port: 443,
+        method: 'aes-128-gcm' as const,
+        password: 'demo',
+      },
+    ])
+    const runtime = createProviderRuntime(
+      {
+        artifacts: [],
+        providers: { demo: defineCustomProvider({ nodeList }) },
+      },
+      { cache: new TtlCache({ store: new MemoryStore() }) },
+    )
+
+    expect(
+      (await runtime.resolveProvider('demo', null as never)).nodes,
+    ).toHaveLength(1)
+    await expect(runtime.resolveProvider('demo', [] as never)).rejects.toThrow(
+      '使用了无效的过滤器',
+    )
+    expect(nodeList).toHaveBeenCalledTimes(2)
+
+    await expect(
+      runtime.exportProviders(['demo'], 'toString' as never),
+    ).rejects.toThrow('Unsupported provider format: toString')
+    await expect(
+      runtime.exportProviders(['demo'], 'shadowsocks-json' as never),
+    ).rejects.toThrow('Unsupported provider format: shadowsocks-json')
+    expect(nodeList).toHaveBeenCalledTimes(2)
+
+    expect(() => runtime.convert([], 'toString' as never)).toThrow(
+      'Unsupported provider format: toString',
+    )
+    expect(() => runtime.serialize([] as never, 'toString' as never)).toThrow(
+      'Unsupported provider format: toString',
+    )
+  })
+
+  test('scopes custom flags to each runtime instance', async () => {
+    const project = (flags?: Record<string, string>) => ({
+      artifacts: [],
+      ...(flags ? { flags } : {}),
+      providers: {
+        demo: defineCustomProvider({
+          addFlag: true,
+          nodeList: [
+            {
+              type: NodeTypeEnum.Shadowsocks,
+              nodeName: 'US node',
+              hostname: 'example.org',
+              port: 443,
+              method: 'aes-128-gcm',
+              password: 'demo',
+            },
+          ],
+        }),
+      },
+    })
+    const customRuntime = createProviderRuntime(project({ '🏴': 'US' }), {
+      cache: new TtlCache({ store: new MemoryStore() }),
+    })
+    const defaultRuntime = createProviderRuntime(project(), {
+      cache: new TtlCache({ store: new MemoryStore() }),
+    })
+
+    expect(
+      (await customRuntime.resolveProvider('demo')).nodes[0].nodeName,
+    ).toBe('🏴 US node')
+    expect(
+      (await defaultRuntime.resolveProvider('demo')).nodes[0].nodeName,
+    ).toBe('🇺🇸 US node')
+    expect(prependFlag('US')).toBe('🇺🇸 US')
+  })
+})
 
 describe('Node Surgio runtime', () => {
   test('coalesces remote snippet downloads and reuses each parsed macro', async () => {

@@ -50,6 +50,10 @@
       "types": "./build/runtime/index.d.ts",
       "default": "./build/runtime/index.js"
     },
+    "./runtime/providers": {
+      "types": "./build/runtime/providers.d.ts",
+      "default": "./build/runtime/providers.js"
+    },
     "./runtime/node": {
       "types": "./build/runtime/node.d.ts",
       "module-sync": "./build/runtime/node.js",

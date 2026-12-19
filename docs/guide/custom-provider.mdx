@@ -43,6 +43,51 @@ module.exports = defineCustomProvider(async function () {
 })
 ```
 
+## 获取节点并转换为多种格式 <Badge text="v4.4.0" vertical="middle" />
+
+在 Node.js 或 Cloudflare Workers 中，可以使用 `surgio/runtime/providers` 一次获取节点，再按需要转换为不同客户端的格式。入口只读取项目中显式注册的 Provider，无需模板目录或预编译 manifest。只使用 Provider 时，项目中的 `artifacts` 可以设为 `[]`。
+
+下面的例子假设项目注册了名为 `demo` 的 Provider。调用方传入适合当前运行环境的缓存。
+
+```ts
+import type { TtlCache } from 'surgio/cache/core'
+import { createProviderRuntime } from 'surgio/runtime/providers'
+
+import project from './surgio.project.ts'
+
+export async function getNodes(cache: TtlCache) {
+  const runtime = createProviderRuntime(project, { cache })
+  const { nodes, subscriptionUserInfo } = await runtime.resolveProvider('demo', {
+    getNodeListParams: { region: 'eu' },
+  })
+
+  const proxies = runtime.convert(nodes, 'clash')
+  const { outbounds, endpoints } = runtime.convert(nodes, 'singbox')
+  const surge = runtime.convert(nodes, 'surge')
+  const yaml = runtime.serialize(proxies, 'clash')
+  return { proxies, outbounds, endpoints, surge, yaml, subscriptionUserInfo }
+}
+```
+
+Node.js 可使用 `surgio/cache/filesystem` 中的 `createFilesystemStore()`。Cloudflare Workers 需启用 `nodejs_compat`，可使用 `surgio/cache/cloudflare` 中的 `createCloudflareKvStore(env.SURGIO_CACHE)`。将存储实例传入 `new TtlCache({ store })`，详见[缓存配置](/guide/custom-config#cache)。
+
+已有 `createNodeSurgioRuntime` 或 `createSurgioRuntime` 实例时，可直接调用相同的方法。
+
+- `resolveProvider(name, options?)` 返回注册名 `name`、标准化节点数组 `nodes` 和可选的用量信息 `subscriptionUserInfo`。过滤器可以使用 Provider 身份。返回的节点不携带 Provider 实例，合并不同来源时可自行保留批次名称。
+- `convert(nodes, format)` 同步转换已获取的节点，不再请求上游或执行 Provider 回调。
+- `serialize(output, format)` 将转换结果编码为订阅文本。各格式的返回值见下表。
+- 只需要一种文本格式时，可直接调用 `await runtime.exportProviders(['demo'], 'surge')`。该方法按顺序合并来源，返回 `body` 和第一个来源的用量信息。第三个参数接受与 `resolveProvider` 相同的选项。
+
+| `format` | `convert` | `serialize` |
+| --- | --- | --- |
+| `clash`、`clash-provider`、`egern` | 对应客户端的节点数组 | 包含 `proxies` 的 YAML |
+| `singbox` | 包含 `outbounds` 和 `endpoints` 的对象 | JSON |
+| `surge`、`surfboard`、`loon`、`quantumultx`、`shadowsocks`、`shadowsocksr`、`v2rayn` | 节点文本 | 原样返回 |
+
+`resolveProvider` 和 `exportProviders` 都可以直接传入过滤器，也可以传入 `{ filter, getNodeListParams }`。本次调用的 `getNodeListParams` 会覆盖项目 `customParams` 中的同名值，并传给自定义 Provider 的 `nodeList` 和 `getSubscriptionUserInfo`。内置远程 Provider 转发 `requestUserAgent` 和 `requestHeaders` 时仍遵循原有请求头配置。
+
+节点对象和导出文本可能含有连接凭据，请避免记录到日志或通过未鉴权的接口返回。
+
 ## 订阅类型
 
 目前 Surgio 支持以下几种 Provider 类型：

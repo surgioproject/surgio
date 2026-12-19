@@ -3,6 +3,8 @@ import _ from 'lodash'
 
 import { FLAGS } from '../misc/flag_cn.js'
 
+import type { CommandConfigBeforeNormalize } from '../types.js'
+
 interface FlagMatcher {
   emoji: string
   matches: (str: string, uppercase: string) => boolean
@@ -28,24 +30,45 @@ const createFlagMatcher = (
   }
 }
 
-const flagMap = new Map<string | RegExp, FlagMatcher>()
+export type FlagPrepender = (
+  str: string,
+  removeExistingEmoji?: boolean,
+) => string
+
+const baseFlagMap = new Map<string | RegExp, FlagMatcher>()
 const customFlagMap = new Map<string | RegExp, FlagMatcher>()
 
 for (const [key, value] of Object.entries(FLAGS)) {
   value.forEach((name: string) => {
-    flagMap.set(name, createFlagMatcher(name, key))
+    baseFlagMap.set(name, createFlagMatcher(name, key))
   })
 }
 
 export const addFlagMap = (name: string | RegExp, emoji: string): void => {
-  const matcher = createFlagMatcher(name, emoji)
-  flagMap.delete(name)
-  customFlagMap.set(name, matcher)
+  customFlagMap.set(name, createFlagMatcher(name, emoji))
 }
 
-export const prependFlag = (
+const populateFlagMatchers = (
+  target: Map<string | RegExp, FlagMatcher>,
+  flags: CommandConfigBeforeNormalize['flags'],
+): void => {
+  for (const [emoji, names] of Object.entries(flags ?? {})) {
+    for (const name of Array.isArray(names) ? names : [names]) {
+      target.set(name, createFlagMatcher(name, emoji))
+    }
+  }
+}
+
+export const registerFlags = (
+  flags: CommandConfigBeforeNormalize['flags'],
+): void => {
+  populateFlagMatchers(customFlagMap, flags)
+}
+
+const prependFlagWith = (
   str: string,
-  removeExistingEmoji = false,
+  removeExistingEmoji: boolean,
+  customMatchers: ReadonlyMap<string | RegExp, FlagMatcher>,
 ): string => {
   const emojiRegex = EmojiRegex()
   const existingEmoji = emojiRegex.exec(str)
@@ -61,13 +84,14 @@ export const prependFlag = (
   }
 
   const uppercase = str.toUpperCase()
-  for (const { matches, emoji } of customFlagMap.values()) {
+  for (const { matches, emoji } of customMatchers.values()) {
     if (matches(str, uppercase)) {
       return `${emoji} ${str}`
     }
   }
 
-  for (const { matches, emoji } of flagMap.values()) {
+  for (const [name, { matches, emoji }] of baseFlagMap.entries()) {
+    if (customMatchers.has(name)) continue
     if (matches(str, uppercase)) {
       return `${emoji} ${str}`
     }
@@ -75,6 +99,18 @@ export const prependFlag = (
 
   return str
 }
+
+export const createFlagPrepender = (
+  flags: CommandConfigBeforeNormalize['flags'],
+): FlagPrepender => {
+  const customMatchers = new Map<string | RegExp, FlagMatcher>()
+  populateFlagMatchers(customMatchers, flags)
+  return (str, removeExistingEmoji = false) =>
+    prependFlagWith(str, removeExistingEmoji, customMatchers)
+}
+
+export const prependFlag = (str: string, removeExistingEmoji = false): string =>
+  prependFlagWith(str, removeExistingEmoji, customFlagMap)
 
 export const removeFlag = (str: string): string => {
   const emojiRegex = EmojiRegex()
