@@ -91,13 +91,20 @@ export interface ProviderRuntime {
     provider: string,
     filter?: RenderArtifactOptions['filter'],
   ): Promise<ResolvedProvider>
+  resolveProvider(
+    provider: string,
+    request?: ProviderRequestOptions | RenderArtifactOptions['filter'],
+  ): Promise<ResolvedProvider>
   /** Convert an already resolved list without fetching or re-running provider hooks. */
   convert<F extends ProviderFormat>(
     nodes: readonly ProviderNode[],
     format: F,
   ): ProviderOutputs[F]
   /** Serialize a conversion result using the same encoding as a provider export. */
-  serialize(output: ProviderOutputs[ProviderFormat]): string
+  serialize<F extends ProviderFormat>(
+    output: ProviderOutputs[F],
+    format: F,
+  ): string
   /** Format providers in the given order, with usage information from the first. */
   exportProviders(
     providers: readonly string[],
@@ -108,6 +115,11 @@ export interface ProviderRuntime {
     providers: readonly string[],
     format: ProviderFormat,
     filter?: RenderArtifactOptions['filter'],
+  ): Promise<ProviderExport>
+  exportProviders(
+    providers: readonly string[],
+    format: ProviderFormat,
+    request?: ProviderRequestOptions | RenderArtifactOptions['filter'],
   ): Promise<ProviderExport>
 }
 

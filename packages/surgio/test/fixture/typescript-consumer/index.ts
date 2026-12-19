@@ -14,6 +14,7 @@ import {
 import { createSurgioRuntime, type WorkerManifest } from 'surgio/worker'
 import {
   createProviderRuntime,
+  UnknownFilterError,
   type ProviderRequestOptions,
 } from 'surgio/runtime/providers'
 import { buildWorkerManifest } from 'surgio/worker/build'
@@ -29,6 +30,7 @@ import {
   type ProjectProviderContext,
 } from 'surgio/project'
 
+import type { RenderArtifactOptions } from 'surgio/runtime'
 import type { Logger } from '@surgio/logger'
 import type { Artifact } from 'surgio/generator'
 
@@ -164,6 +166,11 @@ async function consumeProvider(cache: TtlCache) {
     getNodeListParams: { page: 1 },
   })
   await runtime.resolveProvider('demo', utils.useSortedKeywords(['demo']))
+  const forwardedRequest = options as
+    ProviderRequestOptions | RenderArtifactOptions['filter'] | undefined
+  await runtime.resolveProvider('demo', forwardedRequest)
+  await runtime.exportProviders(['demo'], 'surge', forwardedRequest)
+  void UnknownFilterError
   const invalidOptions = { getNodeListParams: { requestUserAgent: 1 } }
   // @ts-expect-error requestUserAgent must be a string
   await runtime.resolveProvider('demo', invalidOptions)
@@ -178,13 +185,15 @@ async function consumeProvider(cache: TtlCache) {
   const egern = runtime.convert(nodes, 'egern')
   const { outbounds, endpoints } = runtime.convert(nodes, 'singbox')
   const surge: string = runtime.convert(nodes, 'surge')
+  // @ts-expect-error Output type must match the given format.
+  runtime.serialize(clash, 'singbox')
   return [
     clash.length,
     egern.length,
     outbounds.length,
     endpoints.length,
     surge,
-    runtime.serialize(clash),
+    runtime.serialize(clash, 'clash'),
   ]
 }
 void consumeProvider

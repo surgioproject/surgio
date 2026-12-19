@@ -77,3 +77,11 @@ test('preserves string regex syntax and word boundaries', async () => {
   expect(flags.prependFlag('CUSTOM12')).toBe('🚀 CUSTOM12')
   expect(flags.prependFlag('prefixCUSTOM12suffix')).toBe('prefixCUSTOM12suffix')
 })
+
+test('createFlagPrepender overrides built-ins without mutating global flags', async () => {
+  vi.resetModules()
+  const flags = await import('../flag.js')
+  const scoped = flags.createFlagPrepender({ '🏴': 'US' })
+  expect(scoped('US')).toBe('🏴 US')
+  expect(flags.prependFlag('US')).toBe('🇺🇸 US')
+})

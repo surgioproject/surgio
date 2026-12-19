@@ -64,7 +64,7 @@ export async function getNodes(cache: TtlCache) {
   const proxies = runtime.convert(nodes, 'clash')
   const { outbounds, endpoints } = runtime.convert(nodes, 'singbox')
   const surge = runtime.convert(nodes, 'surge')
-  const yaml = runtime.serialize(proxies)
+  const yaml = runtime.serialize(proxies, 'clash')
   return { proxies, outbounds, endpoints, surge, yaml, subscriptionUserInfo }
 }
 ```
@@ -75,7 +75,7 @@ Node.js 可使用 `surgio/cache/filesystem` 中的 `createFilesystemStore()`。C
 
 - `resolveProvider(name, options?)` 返回注册名 `name`、标准化节点数组 `nodes` 和可选的用量信息 `subscriptionUserInfo`。过滤器可以使用 Provider 身份。返回的节点不携带 Provider 实例，合并不同来源时可自行保留批次名称。
 - `convert(nodes, format)` 同步转换已获取的节点，不再请求上游或执行 Provider 回调。
-- `serialize(output)` 将转换结果编码为订阅文本。各格式的返回值见下表。
+- `serialize(output, format)` 将转换结果编码为订阅文本。各格式的返回值见下表。
 - 只需要一种文本格式时，可直接调用 `await runtime.exportProviders(['demo'], 'surge')`。该方法按顺序合并来源，返回 `body` 和第一个来源的用量信息。第三个参数接受与 `resolveProvider` 相同的选项。
 
 | `format` | `convert` | `serialize` |

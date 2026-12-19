@@ -63,7 +63,7 @@ test('places WireGuard nodes in sing-box endpoints', () => {
     'singbox',
     {},
   )
-  expect(JSON.parse(serializeProviderOutput(output))).toEqual(output)
+  expect(JSON.parse(serializeProviderOutput(output, 'singbox'))).toEqual(output)
 
   expect(output.outbounds).toEqual([])
   expect(output.endpoints).toEqual([
@@ -327,4 +327,13 @@ test('Shadowsocks exports apply the filter instead of passing it as a group name
     expect(formatProviderNodes(format, nodes, () => true)).toBe(complete)
     expect(formatProviderNodes(format, nodes, () => false)).toBe('')
   }
+})
+
+test('rejects prototype keys as provider formats', () => {
+  expect(() => convertProviderNodes([], 'toString' as never, {})).toThrow(
+    'Unsupported provider format: toString',
+  )
+  expect(() =>
+    serializeProviderOutput('' as never, 'toString' as never),
+  ).toThrow('Unsupported provider format: toString')
 })

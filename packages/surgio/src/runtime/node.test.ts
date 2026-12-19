@@ -10,6 +10,7 @@ import { projectToRuntimeProjection } from '../project/internal.js'
 import { loadSurgioProject } from '../project/node.js'
 import { NodeTypeEnum, SupportProviderEnum } from '../types.js'
 import { createSurgioRuntime } from '../worker/runtime.js'
+import { prependFlag } from '../utils/flag.js'
 
 import { createNodeSurgioRuntime } from './node.js'
 import { createProviderRuntime } from './providers.js'
@@ -247,7 +248,7 @@ describe('Provider runtime', () => {
       'v2rayn',
     ]
     const outputs = formats.map((format) =>
-      runtime.serialize(runtime.convert(nodes, format)),
+      runtime.serialize(runtime.convert(nodes, format), format),
     )
     expect(nodeList).toHaveBeenCalledOnce()
     expect(filter).toHaveBeenCalledOnce()
@@ -292,6 +293,111 @@ describe('Provider runtime', () => {
       '至少需要一个 Provider',
     )
     await expect(runtime.resolveProvider('missing')).rejects.toThrow('missing')
+  })
+
+  test('validates project, providers and cache upfront', () => {
+    const cache = new TtlCache({ store: new MemoryStore() })
+    expect(() =>
+      createProviderRuntime({ artifacts: [], providers: {} }, {} as never),
+    ).toThrow('Provider runtime 必须注入 cache')
+    expect(() => createProviderRuntime(null as never, { cache })).toThrow(
+      TypeError,
+    )
+    expect(() => createProviderRuntime([] as never, { cache })).toThrow(
+      TypeError,
+    )
+    expect(() =>
+      createProviderRuntime({ artifacts: [] } as never, { cache }),
+    ).toThrow(TypeError)
+    expect(() =>
+      createProviderRuntime({ artifacts: [], providers: null } as never, {
+        cache,
+      }),
+    ).toThrow(TypeError)
+    expect(() =>
+      createProviderRuntime({ artifacts: [], providers: [] } as never, {
+        cache,
+      }),
+    ).toThrow(TypeError)
+  })
+
+  test('handles null and array inputs in resolveProvider and fails fast on invalid formats', async () => {
+    const nodeList = vi.fn(async () => [
+      {
+        type: NodeTypeEnum.Shadowsocks as const,
+        nodeName: 'demo',
+        hostname: 'example.org',
+        port: 443,
+        method: 'aes-128-gcm' as const,
+        password: 'demo',
+      },
+    ])
+    const runtime = createProviderRuntime(
+      {
+        artifacts: [],
+        providers: { demo: defineCustomProvider({ nodeList }) },
+      },
+      { cache: new TtlCache({ store: new MemoryStore() }) },
+    )
+
+    expect(
+      (await runtime.resolveProvider('demo', null as never)).nodes,
+    ).toHaveLength(1)
+    await expect(runtime.resolveProvider('demo', [] as never)).rejects.toThrow(
+      '使用了无效的过滤器',
+    )
+    expect(nodeList).toHaveBeenCalledTimes(2)
+
+    await expect(
+      runtime.exportProviders(['demo'], 'toString' as never),
+    ).rejects.toThrow('Unsupported provider format: toString')
+    await expect(
+      runtime.exportProviders(['demo'], 'shadowsocks-json' as never),
+    ).rejects.toThrow('Unsupported provider format: shadowsocks-json')
+    expect(nodeList).toHaveBeenCalledTimes(2)
+
+    expect(() => runtime.convert([], 'toString' as never)).toThrow(
+      'Unsupported provider format: toString',
+    )
+    expect(() => runtime.serialize([] as never, 'toString' as never)).toThrow(
+      'Unsupported provider format: toString',
+    )
+  })
+
+  test('scopes custom flags to each runtime instance', async () => {
+    const project = (flags?: Record<string, string>) => ({
+      artifacts: [],
+      ...(flags ? { flags } : {}),
+      providers: {
+        demo: defineCustomProvider({
+          addFlag: true,
+          nodeList: [
+            {
+              type: NodeTypeEnum.Shadowsocks,
+              nodeName: 'US node',
+              hostname: 'example.org',
+              port: 443,
+              method: 'aes-128-gcm',
+              password: 'demo',
+            },
+          ],
+        }),
+      },
+    })
+    const customRuntime = createProviderRuntime(project({ '🏴': 'US' }), {
+      cache: new TtlCache({ store: new MemoryStore() }),
+    })
+    const defaultRuntime = createProviderRuntime(project(), {
+      cache: new TtlCache({ store: new MemoryStore() }),
+    })
+
+    expect(
+      (await customRuntime.resolveProvider('demo')).nodes[0].nodeName,
+    ).toBe('🏴 US node')
+    expect(
+      (await defaultRuntime.resolveProvider('demo')).nodes[0].nodeName,
+    ).toBe('🇺🇸 US node')
+    expect(prependFlag('US')).toBe('🇺🇸 US')
   })
 })
 

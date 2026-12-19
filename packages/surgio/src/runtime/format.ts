@@ -120,23 +120,47 @@ const converters: {
   v2rayn: (nodes, options) => getV2rayNNodes(nodes, undefined, options),
 }
 
+const serializeYamlProxies = (proxies: readonly unknown[]): string =>
+  YAML.stringify({ proxies })
+const serializeText = (output: string): string => output
+
+const serializers: {
+  [F in ProviderFormat]: (output: ProviderOutputs[F]) => string
+} = {
+  clash: serializeYamlProxies,
+  'clash-provider': serializeYamlProxies,
+  egern: serializeYamlProxies,
+  singbox: (output) => JSON.stringify(output, null, 2),
+  surge: serializeText,
+  surfboard: serializeText,
+  quantumultx: serializeText,
+  loon: serializeText,
+  shadowsocks: serializeText,
+  shadowsocksr: serializeText,
+  v2rayn: serializeText,
+}
+
+export const assertProviderFormat = (format: string): void => {
+  if (!Object.hasOwn(converters, format)) {
+    throw new Error(`Unsupported provider format: ${format}`)
+  }
+}
+
 export const convertProviderNodes = <F extends ProviderFormat>(
   nodes: Nodes,
   format: F,
   options: FormatterOptions,
 ): ProviderOutputs[F] => {
-  if (!Object.hasOwn(converters, format)) {
-    throw new Error(`Unsupported provider format: ${format}`)
-  }
+  assertProviderFormat(format)
   return converters[format](nodes, options)
 }
 
-export const serializeProviderOutput = (
-  output: ProviderOutputs[ProviderFormat],
+export const serializeProviderOutput = <F extends ProviderFormat>(
+  output: ProviderOutputs[F],
+  format: F,
 ): string => {
-  if (typeof output === 'string') return output
-  if (Array.isArray(output)) return YAML.stringify({ proxies: output })
-  return JSON.stringify(output, null, 2)
+  assertProviderFormat(format)
+  return serializers[format](output)
 }
 
 export const formatProviderNodes = (
@@ -144,7 +168,10 @@ export const formatProviderNodes = (
   nodeList: Nodes,
   filter?: NodeFilterType | SortedNodeFilterType,
   options: FormatterOptions = {},
-): string =>
-  serializeProviderOutput(
+): string => {
+  assertProviderFormat(format)
+  return serializeProviderOutput(
     convertProviderNodes(applyFilter(nodeList, filter), format, options),
+    format,
   )
+}

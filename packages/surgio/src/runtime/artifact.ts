@@ -1,7 +1,7 @@
 import { internalFilters, validateFilter } from '../filters/index.js'
 import CustomProvider from '../provider/CustomProvider.js'
 import { NodeTypeEnum, SupportProviderEnum } from '../types.js'
-import { prependFlag, removeFlag } from '../utils/flag.js'
+import { prependFlag, removeFlag, type FlagPrepender } from '../utils/flag.js'
 import { getClashNodeNames, getClashNodes } from '../utils/clash.js'
 import { getEgernNodeNames, getEgernNodes } from '../utils/egern.js'
 import { getLoonNodeNames, getLoonNodes } from '../utils/loon.js'
@@ -126,6 +126,7 @@ export const prepareProvider = async (options: {
   readonly resolveDomain: RuntimeDomainResolver
   readonly logger: Logger
   readonly providerRuntime?: ProviderRuntimeContext
+  readonly prependFlag?: FlagPrepender
 }): Promise<PreparedProvider> => {
   const {
     provider,
@@ -137,6 +138,7 @@ export const prepareProvider = async (options: {
     resolveDomain,
     logger,
     providerRuntime,
+    prependFlag: prependNodeFlag = prependFlag,
   } = options
   let result
 
@@ -201,7 +203,7 @@ export const prepareProvider = async (options: {
       const renamed = provider.config.renameNode?.(node.nodeName)
       if (renamed) node.nodeName = renamed
       if (provider.config.addFlag) {
-        node.nodeName = prependFlag(
+        node.nodeName = prependNodeFlag(
           node.nodeName,
           provider.config.removeExistingFlag,
         )

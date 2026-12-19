@@ -2,6 +2,7 @@ import { logger as defaultLogger } from '@surgio/logger'
 
 import { applyFilter } from '../filters/index.js'
 import { createProvider } from '../provider/create-provider.js'
+import { createFlagPrepender } from '../utils/flag.js'
 import { ArtifactValidator } from '../validators/index.js'
 
 import {
@@ -14,6 +15,7 @@ import { buildRenderedArtifactCacheKey } from './cache-key.js'
 import { createDefaultDomainResolver } from './dns.js'
 import { resolveFilterByName } from './filter.js'
 import {
+  assertProviderFormat,
   convertProviderNodes,
   formatProviderNodes,
   serializeProviderOutput,
@@ -82,11 +84,15 @@ type ProviderSelection = Pick<
 
 // Sorted filters are objects too. Keep their filter method bound to the filter.
 const providerOptions = (
-  input: ProviderRequestOptions | RenderArtifactOptions['filter'] = {},
+  input?: ProviderRequestOptions | RenderArtifactOptions['filter'] | null,
 ): ProviderRequestOptions =>
-  typeof input === 'object' && !('supportSort' in input)
-    ? input
-    : { filter: input }
+  input == null
+    ? {}
+    : typeof input === 'object' &&
+        !Array.isArray(input) &&
+        !('supportSort' in input)
+      ? input
+      : { filter: input as RenderArtifactOptions['filter'] }
 
 /** Shared by the full runtime and consumers that only need provider data. */
 export const createProviderCore = (
@@ -102,6 +108,7 @@ export const createProviderCore = (
   const network = options.network ?? {}
   const concurrency = network.concurrency ?? 5
   const resolveDomain = options.resolveDomain ?? createDefaultDomainResolver()
+  const prependNodeFlag = createFlagPrepender(config.flags)
   const providerRuntime: ProviderRuntimeContext = {
     cache,
     config,
@@ -154,6 +161,7 @@ export const createProviderCore = (
             resolveDomain: (domain) => resolveDomain(domain, network.timeout),
             logger,
             providerRuntime,
+            prependFlag: prependNodeFlag,
           }),
         ),
     )
@@ -217,6 +225,7 @@ export const createProviderCore = (
     serialize: serializeProviderOutput,
     async exportProviders([provider, ...combineProviders], format, request) {
       if (!provider) throw new Error('至少需要一个 Provider')
+      assertProviderFormat(format)
       const { nodeList, selectedFilter, subscriptionUserInfo } =
         await resolveProviders(
           { provider, combineProviders },

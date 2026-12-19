@@ -1,6 +1,5 @@
 import { createRuntimeCore } from '../runtime/core.js'
 import { addProxyToRuleSet } from '../runtime/ruleset.js'
-import { registerFlags } from '../utils/flag.js'
 
 import { normalizeWorkerConfig } from './normalize-config.js'
 import { createPrecompiledRenderer } from './template-engine.js'
@@ -22,7 +21,6 @@ export const createSurgioRuntime = (
   const config = normalizeWorkerConfig(
     manifest.config as CommandConfigBeforeNormalize,
   )
-  registerFlags(config.flags)
 
   return createRuntimeCore(
     {
