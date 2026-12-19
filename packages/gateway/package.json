@@ -60,19 +60,19 @@
     "test:ci": "run-s test:unit test:e2e"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.1",
+    "@hono/node-server": "^2.1.13",
     "@surgio/gateway-frontend": "workspace:*",
     "@surgio/logger": "workspace:*",
     "date-fns": "^4.4.0",
-    "filesize": "^11.0.23",
-    "hono": "^4.12.3"
+    "filesize": "^11.0.37",
+    "hono": "^4.13.27"
   },
   "devDependencies": {
     "@types/supertest": "^7.2.1",
-    "esbuild": "^0.28.1",
+    "esbuild": "^0.28.2",
     "nock": "^14.0.17",
     "sinon": "^22.1.0",
-    "supertest": "^7.2.2",
+    "supertest": "^7.3.2",
     "surgio": "workspace:*",
     "tsconfig-paths": "^4.2.0"
   },

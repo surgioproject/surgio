@@ -44,8 +44,8 @@
   },
   "dependencies": {
     "@eslint/js": "^10.0.1",
-    "globals": "^17.11.0",
+    "globals": "^17.15.0",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.67.0"
+    "typescript-eslint": "^8.76.0"
   }
 }

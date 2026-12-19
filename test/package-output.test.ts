@@ -75,7 +75,7 @@ describe('published package output', () => {
 
     expect(manifest.dependencies).toMatchObject({
       typescript: '~6.0.3',
-      'typescript-eslint': '^8.67.0',
+      'typescript-eslint': '^8.76.0',
     })
   })
 
