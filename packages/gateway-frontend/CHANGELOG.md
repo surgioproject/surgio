@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.6.6](https://github.com/surgioproject/surgio/compare/%40surgio%2Fgateway-frontend%402.6.5...%40surgio%2Fgateway-frontend%402.6.6) (2026-12-19)
+
+**Note:** Version bump only for package @surgio/gateway-frontend
+
+
+
+
+
 ## [2.6.5](https://github.com/surgioproject/surgio/compare/%40surgio%2Fgateway-frontend%402.6.4...%40surgio%2Fgateway-frontend%402.6.5) (2026-11-29)
 
 ### Bug Fixes

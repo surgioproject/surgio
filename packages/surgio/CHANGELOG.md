@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [4.4.0](https://github.com/surgioproject/surgio/compare/surgio%404.3.0...surgio%404.4.0) (2026-12-19)
+
+### Features
+
+* **runtime:** pass per-call node list parameters to providers ([33fe351](https://github.com/surgioproject/surgio/commit/33fe3516a90f7fcdf185d526e25add27918a6e10))
+* **runtime:** resolve provider nodes once for all output formats ([ffef94d](https://github.com/surgioproject/surgio/commit/ffef94da438d595955b8111afe4c72a4f68a5305))
+* **runtime:** share provider processing across Node and Workers ([5f8ea31](https://github.com/surgioproject/surgio/commit/5f8ea31319ea8d253259a7d25ed74a5714c6431e))
+* **worker:** expose a provider runtime without templates ([cb41f99](https://github.com/surgioproject/surgio/commit/cb41f99ecbfa24fa7fcc1aa8c154bfcbb29ddc66))
+
+
 # [4.3.0](https://github.com/surgioproject/surgio/compare/surgio%404.2.0...surgio%404.3.0) (2026-11-29)
 
 ### Features
