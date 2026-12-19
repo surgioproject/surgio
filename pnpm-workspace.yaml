@@ -6,8 +6,12 @@ autoInstallPeers: false
 enableGlobalVirtualStore: false
 
 overrides:
+  'cross-spawn@6': '^6.0.7'
+  'cross-spawn@7': '^7.1.0'
   shell-quote: '>=1.11.0'
   tinypool: '>=2.1.2'
+  vite: '^8.3.7'
+  websocket-driver: '>=0.8.0'
 
 allowBuilds:
   '@swc/core': true
